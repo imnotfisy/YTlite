@@ -113,7 +113,7 @@ const PANES = {
   downloads() {
     const used = dlCount();
     return `<h2>Downloads</h2>
-      <div class="usage"><div class="usage-t"><b>${used} of ${DL.max}</b> videos · ${fmtBytes(DL.bytes)} on disk</div>${blocksHTML()}</div>
+      <div class="usage"><div class="usage-t"><b>${used}</b> video${used === 1 ? '' : 's'} · ${fmtBytes(DL.bytes)} on disk${DL.free ? ' · ' + fmtBytes(DL.free) + ' free' : ''}</div>${blocksHTML()}</div>
       ${row('Download quality', 'Higher quality uses more disk space.', sel('dlq', [[360, '360p'], [480, '480p'], [720, '720p'], [1080, '1080p']]))}
       ${sw('autorefresh', 'Refresh watched downloads', 'When you finish a downloaded video it is removed, and Smart download fills the slot with something new the next time the app starts online.')}
       ${DL.ffmpeg ? '' : '<div class="note warn">ffmpeg wasn’t found, so downloads use the best single-file quality YouTube offers (usually up to 720p). Install ffmpeg to enable 1080p. <button class="btn" data-act="getff" style="margin-left:8px">Install ffmpeg</button></div>'}
@@ -143,7 +143,8 @@ const PANES = {
   },
 };
 function blocksHTML() {
-  return `<div class="blocks">${Array.from({ length: DL.max }, (_, i) => `<i class="${i < DL.items.length ? 'full' : i < dlCount() ? 'act' : ''}"></i>`).join('')}</div>`;
+  const pct = DL.free ? Math.max(DL.bytes ? 2 : 0, (DL.bytes / (DL.bytes + DL.free)) * 100) : DL.bytes ? 8 : 0;
+  return `<div class="dbar"><i style="width:${pct}%"></i></div>`;
 }
 function openSettings(tab) {
   if (tab) curTab = tab;
@@ -176,12 +177,12 @@ Modal.dlg.addEventListener('change', (e) => {
 });
 
 /* ================================================================ downloads */
-const DL = { items: [], active: {}, max: 10, bytes: 0, dir: '', ffmpeg: false };
+const DL = { items: [], active: {}, max: Infinity, free: 0, bytes: 0, dir: '', ffmpeg: false };
 const dlCount = () => DL.items.length + Object.keys(DL.active).length;
 
 async function refreshDl() {
   const r = await call('dl_list');
-  DL.items = r.items || []; DL.max = r.max || 10; DL.bytes = r.bytes || 0; DL.dir = r.dir || ''; DL.ffmpeg = !!r.ffmpeg;
+  DL.items = r.items || []; DL.max = Infinity; DL.free = r.free || 0; DL.bytes = r.bytes || 0; DL.dir = r.dir || ''; DL.ffmpeg = !!r.ffmpeg;
   DL.active = {};
   (r.active || []).forEach((a) => { DL.active[a.id] = { pct: a.pct, speed: a.speed, eta: a.eta, meta: a.meta || {} }; });
   DL.items.forEach((i) => { DATA[i.id] = DATA[i.id] || { id: i.id, title: i.title, channel: i.channel, duration: i.duration, views: i.views, thumb: i.thumb || '' }; });
@@ -257,7 +258,7 @@ function syncDlButton() {
   if (done) { b.dataset.s = 'done'; b.title = 'Saved for offline viewing'; b.innerHTML = `${ic('check')}<span>Downloaded</span>`; }
   else if (act) { b.dataset.s = 'act'; b.title = 'Cancel download'; b.innerHTML = `${ic('close')}<span>${Math.round(act.pct)}%</span>`; }
   else if (DLQ.has(id)) { b.dataset.s = 'queued'; b.title = 'Remove from the download queue'; b.innerHTML = `${ic('later')}<span>Queued</span>`; }
-  else { b.dataset.s = 'idle'; b.title = 'Save for offline viewing'; b.innerHTML = `${ic('dl')}<span>Download</span><em>${dlCount()}/${DL.max}</em>`; }
+  else { b.dataset.s = 'idle'; b.title = 'Save for offline viewing'; b.innerHTML = `${ic('dl')}<span>Download</span><em>${dlCount() || ''}</em>`; }
 }
 function onWatch() { syncDlButton(); }
 $('#bDl').addEventListener('click', async () => {
@@ -313,7 +314,7 @@ let lastDlSig = '';
 function renderDlView(force) {
   if (curView !== views.dl) return;
   const used = dlCount(), act = Object.entries(DL.active);
-  $('#dlSub').textContent = `${used} of ${DL.max} videos · ${fmtBytes(DL.bytes)}`;
+  $('#dlSub').textContent = `${used} video${used === 1 ? '' : 's'} · ${fmtBytes(DL.bytes)}${DL.free ? ' · ' + fmtBytes(DL.free) + ' free' : ''}`;
   $('#dlMeter').innerHTML = blocksHTML();
   $('#dlSmart').disabled = used >= DL.max;
   const sig = JSON.stringify([act.map(([id]) => id), DL.items.map((i) => i.id), DLQ.list.map((q) => q.id)]);
@@ -324,7 +325,7 @@ function renderDlView(force) {
   list.innerHTML = act.map(([id, a]) => dlActiveHTML(id, a)).join('') + DL.items.map(dlCardHTML).join('') + qHTML;
   $$('.card', list).forEach((c, i) => reveal(c, i));
   empty.hidden = used > 0 || DLQ.list.length > 0;
-  if (!used && !DLQ.list.length) empty.innerHTML = `${ic('dl')}<h2>No downloads yet</h2><p>Save up to ${DL.max} videos to watch offline. Use the Download button on any video, or let Smart download choose for you.</p>
+  if (!used && !DLQ.list.length) empty.innerHTML = `${ic('dl')}<h2>No downloads yet</h2><p>Save videos to watch offline, as many as your disk has room for. Use the Download button on any video, or let Smart download choose for you.</p>
     <div style="margin-top:16px"><button class="btn primary" id="dlSmart2">Smart download</button></div>`;
   $('#dlSmart2')?.addEventListener('click', openSmart);
 }
@@ -371,8 +372,7 @@ async function smartCandidates(free) {
 async function openSmart() {
   if (!navigator.onLine) { toast('You’re offline.'); return; }
   await refreshDl().catch(() => {});
-  const free = DL.max - dlCount();
-  if (free <= 0) { toast(`All ${DL.max} download slots are in use. Remove a video to free one.`, 4000); return; }
+  const free = 10; // videos offered per batch
   Modal.open(`<div class="smart"><h2>Smart download</h2><p class="lead">Choosing videos you’ll probably want…</p>
     <div class="smart-skel">${'<div class="srow2 skel"><div class="thumb"></div><div style="flex:1"><div class="l"></div><div class="l" style="width:50%"></div></div></div>'.repeat(4)}</div></div>`, 'narrow');
   let res;

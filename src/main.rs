@@ -5,7 +5,7 @@
 //
 //  * Sign-in happens in a real Google page in a second window. We never see the
 //    password; we only keep the resulting session cookies (for feeds), on this device.
-//  * Downloads are capped at MAX_DL videos and are played back from a loopback-only
+//  * Downloads are limited only by free disk space and are played back from a loopback-only
 //    file server (Range-capable) so they work fully offline.
 
 use std::{
@@ -38,7 +38,8 @@ use wry::{
     PageLoadEvent, WebContext, WebViewBuilder,
 };
 
-const MAX_DL: usize = 10;
+/// Downloads aren't capped by count any more, only by free disk space: keep this much free, plus a little per download in flight.
+const DISK_RESERVE: u64 = 2 * 1024 * 1024 * 1024;
 
 enum UserEvent {
     Script(String),
@@ -867,7 +868,7 @@ fn dl_list() -> Value {
         .collect();
     {
         let (free, total) = disk_free(&p.dl);
-        json!({ "items": items, "active": active, "max": MAX_DL, "bytes": bytes, "dir": p.dl.to_string_lossy(), "ffmpeg": ffmpeg_available(), "free": free, "total": total })
+        json!({ "items": items, "active": active, "max": null, "bytes": bytes, "dir": p.dl.to_string_lossy(), "ffmpeg": ffmpeg_available(), "free": free, "total": total })
     }
 }
 
@@ -890,8 +891,10 @@ fn dl_start(id: &str, o: &Value, mut meta: Value) -> Result<Value, String> {
     if done.contains(id) {
         return Err("Already downloaded".into());
     }
-    if act.len() + done.len() >= MAX_DL {
-        return Err(format!("Download limit reached ({MAX_DL}). Remove a video to free a slot."));
+    let (free, total) = disk_free(&p.dl);
+    let need = DISK_RESERVE + act.len() as u64 * 512 * 1024 * 1024;
+    if total > 0 && free < need {
+        return Err(format!("Not enough disk space ({:.1} GB free). Free up some space or remove a download.", free as f64 / 1e9));
     }
     fs::create_dir_all(&p.dl).map_err(|e| e.to_string())?;
     remove_files_for(id); // stale partials

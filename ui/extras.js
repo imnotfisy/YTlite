@@ -352,7 +352,7 @@ function renderStats() {
   const week = vals.reduce((a, b) => a + b, 0), tod = ST.days[today()] || 0;
   const top = Object.entries(ST.ch).sort((a, b) => b[1] - a[1]).slice(0, 8), tmax = top[0]?.[1] || 1;
   const tile = (n, l) => `<div class="tile"><b>${n}</b><span>${l}</span></div>`;
-  $('#stBody').innerHTML = `<div class="tiles">${tile(fmtDur(tod), 'Watched today')}${tile(fmtDur(week), 'Last 7 days')}${tile(fmtDur(ST.total), 'All time')}${tile(Object.keys(ST.vids).length, 'Videos watched')}${tile(fmtDur(ST.skipped), 'Sponsor time skipped')}${tile(`${DL.items.length}/${DL.max}`, 'Downloads saved')}</div>
+  $('#stBody').innerHTML = `<div class="tiles">${tile(fmtDur(tod), 'Watched today')}${tile(fmtDur(week), 'Last 7 days')}${tile(fmtDur(ST.total), 'All time')}${tile(Object.keys(ST.vids).length, 'Videos watched')}${tile(fmtDur(ST.skipped), 'Sponsor time skipped')}${tile(`${DL.items.length}`, 'Downloads saved')}</div>
     <h3 class="sec-h">Last 7 days</h3><div class="bars">${days.map(([k, l], i) => `<div class="bcol" title="${fmtDur(vals[i])}"><i style="height:${Math.max(2, (vals[i] / max) * 100)}%"></i><span>${l}</span></div>`).join('')}</div>
     <h3 class="sec-h">Top channels</h3>${top.length ? `<div class="tops">${top.map(([n, s]) => `<div class="top"><span>${esc(n)}</span><div><i style="width:${(s / tmax) * 100}%"></i></div><em>${fmtDur(s)}</em></div>`).join('')}</div>` : '<p class="dim">Watch something and it will show up here.</p>'}`;
 }

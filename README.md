@@ -4,7 +4,7 @@ A private, ad-free YouTube desktop client for Windows, written in Rust (wry + We
 
 ## Features
 - Ad-free playback via yt-dlp, optional Google sign-in
-- Offline downloads (max 10), download queue
+- Unlimited offline downloads (as much as your disk allows), download queue
 - Playlists, Watch later, picture-in-picture, watch stats
 - Chapters, transcripts, comments, channel pages
 - Accent colours, compact mode, automatic yt-dlp updates

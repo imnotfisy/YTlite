@@ -1,5 +1,5 @@
 {
-  "version": "1.1.1",
-  "downloadUrl": "https://github.com/imnotfisy/YTlite/releases/download/v1.1.1/YTlite.Setup.1.1.1.exe",
-  "notes": "- **The For you page is now endless.** When your recommendations run out it carries on with videos from channels and topics you watch."
+  "version": "1.2.0",
+  "downloadUrl": "https://github.com/imnotfisy/YTlite/releases/download/v1.2.0/YTlite.Setup.1.2.0.exe",
+  "notes": "- **Unlimited downloads.** The 10-video limit is gone. YTlite only stops when your disk is nearly full (it keeps 2 GB free).\n- Downloads page shows how much space you use and have left."
 }
