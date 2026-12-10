@@ -1,5 +1,5 @@
 {
-  "version": "1.0.1",
-  "downloadUrl": "https://github.com/imnotfisy/YTlite/releases/download/v1.0.1/YTlite.Setup.1.0.1.exe",
-  "notes": "- **No more console window** when YTlite starts.\n- Uninstaller now cleans up its files more reliably."
+  "version": "1.1.0",
+  "downloadUrl": "https://github.com/imnotfisy/YTlite/releases/download/v1.1.0/YTlite.Setup.1.1.0.exe",
+  "notes": "**Watching**\n- 1440p and 4K playback, audio-only mode, sleep timer, A-B loop, more shortcuts (press ?)\n- Captions for downloaded videos\n\n**Library**\n- Follow channels without an account, with new-video badges\n- Play queue (drag to reorder), search suggestions, history and filters\n- Export, import and Google Takeout import\n\n**Downloads**\n- Audio downloads (MP3 or M4A), up to 4K, captions, storage manager\n\n**App**\n- System tray, notifications, start with Windows, portable mode\n- Spanish, French, German and Portuguese"
 }

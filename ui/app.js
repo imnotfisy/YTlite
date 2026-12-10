@@ -142,6 +142,7 @@ function cardHTML(v) {
   const ch = (v.channel || '?').trim();
   return `<a class="card" href="#/watch/${v.id}" data-id="${v.id}" style="--ch:${hueOf(v.channel || v.id)}">
     <div class="thumb"><img alt="" decoding="async" src="${esc(v.thumb)}">
+      <button class="cq" data-q="${v.id}" title="Add to queue (Shift: play next)" aria-label="Add to queue">${ic('queue')}</button>
       <span class="dur ${v.live ? 'live' : ''}">${v.live ? 'LIVE' : fmtT(v.duration)}</span>
       ${p > 0.02 ? `<div class="prog"><i style="width:${p * 100}%"></i></div>` : ''}</div>
     <div class="meta"><div class="avatar" data-cid="${esc(v.cid || '')}">${esc(ch[0])}</div>
@@ -199,7 +200,7 @@ async function loadMore(first) {
   const key = G.key;
   if (first) { grid.innerHTML = Array.from({ length: 12 }, skelHTML).join(''); $('#empty').hidden = true; }
   try {
-    const r = typeof G.q === 'object' ? await call('feed', { kind: G.q.feed, start: G.next, count: 20 }) : await call('search', { q: G.q, start: G.next, count: 20 });
+    const r = typeof G.q === 'object' ? await call('feed', { kind: G.q.feed, start: G.next, count: 20 }) : await call('search', { q: G.q, start: G.next, count: 20, f: window.SF });
     if (key !== G.key) return;
     G.next = r.next;
     if (!r.items.length) G.done = true;
@@ -250,7 +251,7 @@ async function route() {
   leaveWatch();
   if (kind === 'downloads') { setNav(hash); return openDownloads(); }
   if (window.XR && XR[kind]) { setNav(hash); return XR[kind](arg, rest); }
-  if (kind === 'search') { setNav(''); $('#q').value = arg; return openGrid('search', 's:' + arg, `Results for “${arg}”`, '', arg); }
+  if (kind === 'search') { setNav(''); $('#q').value = arg; return openGrid('search', 's:' + arg + JSON.stringify(window.SF || {}), `Results for “${arg}”`, '', arg); }
   if (kind === 'cat' && CATS[arg]) { setNav(hash); return openGrid('cat', 'c:' + arg, CATS[arg][0], 'Fresh picks', CATS[arg][1]); }
   if (kind === 'history') { setNav(hash); return openGrid('history', 'h', 'History', `${hist.length} videos`, ''); }
   if (kind === 'subs') { setNav(hash); return openGrid('subs', 'subs', 'Subscriptions', 'Latest from channels you follow', { feed: 'subs' }); }

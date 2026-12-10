@@ -8,6 +8,9 @@ A private, ad-free YouTube desktop client for Windows, written in Rust (wry + We
 - Playlists, Watch later, picture-in-picture, watch stats
 - Chapters, transcripts, comments, channel pages
 - Accent colours, compact mode, automatic yt-dlp updates
+- Audio-only mode, sleep timer, A-B loop, 4K, queue, search filters
+- Follow channels without an account, backup and Takeout import
+- System tray, notifications, start with Windows, portable mode, 5 languages
 - Animated installer and in-app updates
 
 ## Install

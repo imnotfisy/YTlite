@@ -47,6 +47,9 @@ enum UserEvent {
     SigninLanded(String),
     RefreshCookies,
     Win(String),
+    Tray(bool),
+    TrayMenu(String),
+    TrayShow,
 }
 
 const ASSETS: &[(&str, &str, &str)] = &[
@@ -56,6 +59,7 @@ const ASSETS: &[(&str, &str, &str)] = &[
     ("/app.js", "text/javascript; charset=utf-8", include_str!("../ui/app.js")),
     ("/features.js", "text/javascript; charset=utf-8", include_str!("../ui/features.js")),
     ("/extras.js", "text/javascript; charset=utf-8", include_str!("../ui/extras.js")),
+    ("/more.js", "text/javascript; charset=utf-8", include_str!("../ui/more.js")),
 ];
 
 const SIGNIN_URL: &str = "https://accounts.google.com/ServiceLogin?service=youtube&hl=en&continue=https%3A%2F%2Fwww.youtube.com%2Fsignin%3Faction_handle_signin%3Dtrue%26next%3D%252F";
@@ -354,17 +358,110 @@ fn map_entries(j: &Value) -> Vec<Value> {
     items
 }
 
-fn search(q: &str, start: u64, count: u64) -> Result<Value, String> {
+fn pct_encode(s: &str) -> String {
+    let mut o = String::new();
+    for b in s.bytes() {
+        if b.is_ascii_alphanumeric() || matches!(b, b'-' | b'_' | b'.' | b'~') {
+            o.push(b as char);
+        } else {
+            o.push_str(&format!("%{b:02X}"));
+        }
+    }
+    o
+}
+
+/// YouTube's `sp` search-filter parameter: a tiny protobuf, base64 + url-encoded.
+/// sort 0/1/2/3 = relevance/rating/date/views, date 1-5 = hour..year, kind 1 = video, dur 1/2/3 = <4m / >20m / 4-20m.
+fn search_sp(sort: u64, date: u64, kind: u64, dur: u64) -> String {
+    let mut f = Vec::new();
+    if date > 0 {
+        f.extend([0x08, date as u8]);
+    }
+    if kind > 0 {
+        f.extend([0x10, kind as u8]);
+    }
+    if dur > 0 {
+        f.extend([0x18, dur as u8]);
+    }
+    let mut b = Vec::new();
+    if sort > 0 {
+        b.extend([0x08, sort as u8]);
+    }
+    if !f.is_empty() {
+        b.extend([0x12, f.len() as u8]);
+        b.extend(f);
+    }
+    const T: &[u8] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+    let mut o = String::new();
+    for c in b.chunks(3) {
+        let n = (c[0] as u32) << 16 | (*c.get(1).unwrap_or(&0) as u32) << 8 | *c.get(2).unwrap_or(&0) as u32;
+        for i in 0..4 {
+            if i <= c.len() {
+                o.push(T[(n >> (18 - 6 * i) & 63) as usize] as char);
+            } else {
+                o.push('=');
+            }
+        }
+    }
+    pct_encode(&o)
+}
+
+fn search(q: &str, start: u64, count: u64, flt: &Value) -> Result<Value, String> {
     let q = q.trim();
     if q.is_empty() || q.len() > 200 {
         return Err("Empty or too long query".into());
     }
     let end = start + count;
-    let j = run_ytdlp(
-        &["--flat-playlist".into(), "--playlist-items".into(), format!("{}:{}", start + 1, end), format!("ytsearch{end}:{q}")],
-        false,
-    )?;
+    let g = |k: &str| flt.get(k).and_then(Value::as_u64).unwrap_or(0).min(5);
+    let src = if g("sort") + g("date") + g("kind") + g("dur") > 0 {
+        format!("https://www.youtube.com/results?search_query={}&sp={}", pct_encode(q), search_sp(g("sort"), g("date"), g("kind"), g("dur")))
+    } else {
+        format!("ytsearch{end}:{q}")
+    };
+    let j = run_ytdlp(&["--flat-playlist".into(), "--playlist-items".into(), format!("{}:{}", start + 1, end), src], false)?;
     Ok(json!({ "items": map_entries(&j), "next": start + count }))
+}
+
+/// Search-as-you-type suggestions.
+fn suggest(q: &str) -> Result<Value, String> {
+    let q = q.trim();
+    if q.is_empty() || q.len() > 100 {
+        return Ok(json!([]));
+    }
+    let mut c = Command::new("curl.exe");
+    c.args(["-s", "--max-time", "5", &format!("https://suggestqueries.google.com/complete/search?client=firefox&ds=yt&q={}", pct_encode(q))]);
+    no_window(&mut c);
+    let out = c.output().map_err(|e| e.to_string())?;
+    let v: Value = serde_json::from_slice(&out.stdout).map_err(|_| "no suggestions".to_string())?;
+    Ok(v.get(1).cloned().unwrap_or(json!([])))
+}
+
+fn oembed(id: &str) -> Result<Value, String> {
+    if !valid_id(id) {
+        return Err("Invalid video id".into());
+    }
+    let mut c = Command::new("curl.exe");
+    c.args(["-s", "--max-time", "8", &format!("https://www.youtube.com/oembed?format=json&url=https%3A%2F%2Fwww.youtube.com%2Fwatch%3Fv%3D{id}")]);
+    no_window(&mut c);
+    let out = c.output().map_err(|e| e.to_string())?;
+    let v: Value = serde_json::from_slice(&out.stdout).map_err(|_| "Not available".to_string())?;
+    Ok(json!({ "title": s(&v, "title"), "channel": s(&v, "author_name"), "thumb": format!("https://i.ytimg.com/vi/{id}/mqdefault.jpg") }))
+}
+
+#[cfg(windows)]
+fn disk_free(dir: &std::path::Path) -> (u64, u64) {
+    use std::os::windows::ffi::OsStrExt;
+    unsafe extern "system" {
+        fn GetDiskFreeSpaceExW(dir: *const u16, free: *mut u64, total: *mut u64, total_free: *mut u64) -> i32;
+    }
+    let w: Vec<u16> = dir.as_os_str().encode_wide().chain(Some(0)).collect();
+    let (mut free, mut total, mut tf) = (0u64, 0u64, 0u64);
+    let ok = unsafe { GetDiskFreeSpaceExW(w.as_ptr(), &mut free, &mut total, &mut tf) };
+    if ok != 0 { (free, total) } else { (0, 0) }
+}
+#[cfg(not(windows))]
+fn disk_free(_dir: &std::path::Path) -> (u64, u64) {
+    (0, 0)
 }
 
 /// Personalised feeds from the signed-in account ("rec" = recommendations, "subs" = subscriptions).
@@ -415,6 +512,21 @@ fn info(id: &str) -> Result<Value, String> {
                 Some(slot) if slot.1 < tbr => *slot = (h, tbr, s(f, "url")),
                 Some(_) => {}
                 None => video.push((h, tbr, s(f, "url"))),
+            }
+        }
+    }
+    // Heights that H.264 doesn't offer (1440p, 4K) come as VP9 in WebM, which WebView2 plays fine.
+    for f in &formats {
+        if https(f) && starts(f, "vcodec", "vp") && s(f, "acodec") == "none" && s(f, "ext") == "webm" {
+            let h = f.get("height").and_then(Value::as_u64).unwrap_or(0);
+            if h >= 360 && !video.iter().any(|(hh, _, _)| *hh == h) {
+                let best = formats
+                    .iter()
+                    .filter(|g| https(g) && starts(g, "vcodec", "vp") && s(g, "acodec") == "none" && s(g, "ext") == "webm" && g.get("height").and_then(Value::as_u64) == Some(h))
+                    .max_by(|a, b| f64k(a, "tbr").partial_cmp(&f64k(b, "tbr")).unwrap_or(std::cmp::Ordering::Equal));
+                if let Some(g) = best {
+                    video.push((h, f64k(g, "tbr"), s(g, "url")));
+                }
             }
         }
     }
@@ -742,6 +854,8 @@ fn dl_list() -> Value {
         m["url"] = json!(file_url(&format!("{id}.{ext}")));
         let t = s(&m, "thumb_ext");
         m["thumb"] = if t.is_empty() { Value::Null } else { json!(file_url(&format!("{id}.{t}"))) };
+        let sf = s(&m, "subs_file");
+        m["subs"] = if sf.is_empty() { Value::Null } else { json!(file_url(&format!("{id}.{sf}"))) };
         items.push(m);
     }
     items.sort_by_key(|m| std::cmp::Reverse(m.get("added").and_then(Value::as_u64).unwrap_or(0)));
@@ -751,10 +865,19 @@ fn dl_list() -> Value {
         .iter()
         .map(|(id, a)| json!({ "id": id, "pct": a.pct, "speed": a.speed, "eta": a.eta, "meta": a.meta }))
         .collect();
-    json!({ "items": items, "active": active, "max": MAX_DL, "bytes": bytes, "dir": p.dl.to_string_lossy(), "ffmpeg": ffmpeg_available() })
+    {
+        let (free, total) = disk_free(&p.dl);
+        json!({ "items": items, "active": active, "max": MAX_DL, "bytes": bytes, "dir": p.dl.to_string_lossy(), "ffmpeg": ffmpeg_available(), "free": free, "total": total })
+    }
 }
 
-fn dl_start(id: &str, quality: u64, meta: Value) -> Result<Value, String> {
+fn dl_start(id: &str, o: &Value, mut meta: Value) -> Result<Value, String> {
+    let quality = o.get("quality").and_then(Value::as_u64).unwrap_or(720);
+    let audio = s(o, "kind") == "audio";
+    let afmt = if s(o, "afmt") == "mp3" { "mp3" } else { "m4a" };
+    let subs = o.get("subs").and_then(Value::as_bool).unwrap_or(false);
+    let embed = o.get("embed").and_then(Value::as_bool).unwrap_or(false);
+    meta["kind"] = json!(if audio { "audio" } else { "video" });
     if !valid_id(id) {
         return Err("Invalid video id".into());
     }
@@ -773,17 +896,30 @@ fn dl_start(id: &str, quality: u64, meta: Value) -> Result<Value, String> {
     fs::create_dir_all(&p.dl).map_err(|e| e.to_string())?;
     remove_files_for(id); // stale partials
 
-    let q = quality.clamp(240, 1080);
+    let q = quality.clamp(240, 2160);
     let ff = ffmpeg_available();
-    let fmt = if ff {
+    if audio && !ff && afmt == "mp3" {
+        return Err("MP3 needs ffmpeg. Install it in Settings → Downloads, or pick M4A.".into());
+    }
+    let fmt = if audio {
+        "ba[ext=m4a]/ba".to_string()
+    } else if ff && q > 1080 {
+        format!("bv*[height<={q}]+ba[ext=m4a]/b[height<={q}]/b") // 1440p / 4K come as VP9 or AV1, merged into mkv
+    } else if ff {
         format!("bv*[height<={q}][ext=mp4][vcodec^=avc1]+ba[ext=m4a]/b[height<={q}][ext=mp4]/b[ext=mp4]/b")
     } else {
         "b[ext=mp4]/b".to_string()
     };
     let mut cmd = Command::new(tool_path("yt-dlp"));
+    cmd.args(["--no-playlist", "--no-warnings", "--newline", "--retries", "5", "--socket-timeout", "15", "--write-info-json", "--write-thumbnail"]);
+    if audio {
+        if ff {
+            cmd.args(["-x", "--audio-format", afmt, "--audio-quality", "0", "--embed-metadata"]);
+        }
+    } else {
+        cmd.args(["--merge-output-format", if q > 1080 { "mkv" } else { "mp4" }]);
+    }
     cmd.args([
-        "--no-playlist", "--no-warnings", "--newline", "--retries", "5", "--socket-timeout", "15",
-        "--write-info-json", "--write-thumbnail", "--merge-output-format", "mp4",
         "--progress-template",
         "ytb:%(progress.status)s|%(progress.downloaded_bytes)s|%(progress.total_bytes)s|%(progress.total_bytes_estimate)s|%(progress.speed)s|%(progress.eta)s|%(progress.filename)s",
         "-f", &fmt, "-o",
@@ -854,14 +990,33 @@ fn dl_start(id: &str, quality: u64, meta: Value) -> Result<Value, String> {
             }
         }
         let status = child.lock().unwrap().wait();
-        ACTIVE.lock().unwrap().remove(&id);
+        // the card stays in "downloading" until the file is completely finished (captions, tagging), so it never vanishes for a moment
+        let drop_active = || {
+            ACTIVE.lock().unwrap().remove(&id);
+        };
         if cancelled.load(Ordering::SeqCst) {
+            drop_active();
             remove_files_for(&id);
             emit(json!({ "type": "dl", "id": id, "state": "cancelled" }));
             return;
         }
         match status {
-            Ok(st) if st.success() => match finalize(&id) {
+            Ok(st) if st.success() => match {
+                // captions are best effort: a rate limit or a video without captions must never fail the download
+                if subs && !audio {
+                    let mut c = Command::new(tool_path("yt-dlp"));
+                    c.args(["--no-playlist", "--no-warnings", "--skip-download", "--write-subs", "--write-auto-subs", "--sub-langs", "en,en-orig", "--sub-format", "vtt", "--convert-subs", "vtt", "-o"])
+                        .arg(paths().dl.join("%(id)s.%(ext)s"))
+                        .arg(format!("https://www.youtube.com/watch?v={id}"))
+                        .stdout(Stdio::null())
+                        .stderr(Stdio::null());
+                    no_window(&mut c);
+                    let _ = c.status();
+                }
+                let r = finalize(&id, audio, subs && embed);
+                drop_active();
+                r
+            } {
                 Ok(()) => emit(json!({ "type": "dl", "id": id, "state": "done" })),
                 Err(e) => {
                     remove_files_for(&id);
@@ -869,6 +1024,7 @@ fn dl_start(id: &str, quality: u64, meta: Value) -> Result<Value, String> {
                 }
             },
             _ => {
+                drop_active();
                 remove_files_for(&id);
                 let e = last_err.lock().unwrap().clone();
                 emit(json!({ "type": "dl", "id": id, "state": "error", "error": if e.is_empty() { "Download failed".to_string() } else { e } }));
@@ -879,7 +1035,7 @@ fn dl_start(id: &str, quality: u64, meta: Value) -> Result<Value, String> {
 }
 
 /// Turn yt-dlp's output into a compact `<id>.meta.json` and drop the big info json.
-fn finalize(id: &str) -> Result<(), String> {
+fn finalize(id: &str, audio: bool, embed: bool) -> Result<(), String> {
     let p = paths();
     let info: Value = fs::read_to_string(p.dl.join(format!("{id}.info.json")))
         .ok()
@@ -887,25 +1043,44 @@ fn finalize(id: &str) -> Result<(), String> {
         .unwrap_or(Value::Null);
     let mut ext = String::new();
     let mut thumb_ext = String::new();
+    let mut subs = String::new();
+    let media: &[&str] = if audio { &["m4a", "mp3", "opus", "ogg", "aac", "webm"] } else { &["mp4", "webm", "mkv"] };
     for e in fs::read_dir(&p.dl).map_err(|e| e.to_string())?.flatten() {
         let n = e.file_name().to_string_lossy().to_string();
         let Some(rest) = n.strip_prefix(&format!("{id}.")) else { continue };
-        if matches!(rest, "mp4" | "webm" | "mkv") && (ext.is_empty() || rest == "mp4") {
+        if media.contains(&rest) && (ext.is_empty() || media.iter().position(|m| *m == rest) < media.iter().position(|m| *m == ext)) {
             ext = rest.to_string();
         }
         if matches!(rest, "webp" | "jpg" | "jpeg" | "png") {
             thumb_ext = rest.to_string();
         }
+        if rest.ends_with(".vtt") && (subs.is_empty() || rest.starts_with("en.") && !subs.starts_with("en.")) {
+            subs = rest.to_string();
+        }
     }
     if ext.is_empty() {
-        return Err("The download finished but no video file was produced".into());
+        return Err("The download finished but no file was produced".into());
+    }
+    // optionally bake the captions into the file too (mp4 only), so other players show them
+    if embed && !subs.is_empty() && ext == "mp4" && ffmpeg_available() {
+        let src = p.dl.join(format!("{id}.mp4"));
+        let tmp = p.dl.join(format!("{id}.sub.tmp.mp4"));
+        let mut c = Command::new(tool_path("ffmpeg"));
+        c.args(["-y", "-loglevel", "error", "-i"]).arg(&src).arg("-i").arg(p.dl.join(format!("{id}.{subs}")));
+        c.args(["-map", "0", "-map", "1", "-c", "copy", "-c:s", "mov_text", "-metadata:s:s:0", "language=eng"]).arg(&tmp);
+        no_window(&mut c);
+        if c.status().map(|s| s.success()).unwrap_or(false) && fs::metadata(&tmp).map(|m| m.len() > 1000).unwrap_or(false) {
+            let _ = fs::rename(&tmp, &src);
+        } else {
+            let _ = fs::remove_file(&tmp);
+        }
     }
     let meta = json!({
         "id": id, "title": s(&info, "title"), "channel": if s(&info, "channel").is_empty() { s(&info, "uploader") } else { s(&info, "channel") },
         "duration": info.get("duration").and_then(Value::as_f64), "views": info.get("view_count").and_then(Value::as_u64),
         "date": s(&info, "upload_date"), "height": info.get("height").and_then(Value::as_u64),
         "description": s(&info, "description").chars().take(4000).collect::<String>(),
-        "ext": ext, "thumb_ext": thumb_ext,
+        "ext": ext, "thumb_ext": thumb_ext, "subs_file": subs, "kind": if audio { "audio" } else { "video" },
         "added": SystemTime::now().duration_since(UNIX_EPOCH).map(|d| d.as_secs()).unwrap_or(0),
     });
     fs::write(p.dl.join(format!("{id}.meta.json")), meta.to_string()).map_err(|e| e.to_string())?;
@@ -950,6 +1125,10 @@ fn content_type(ext: &str) -> &'static str {
         "webp" => "image/webp",
         "jpg" | "jpeg" => "image/jpeg",
         "png" => "image/png",
+        "m4a" | "aac" => "audio/mp4",
+        "mp3" => "audio/mpeg",
+        "opus" | "ogg" => "audio/ogg",
+        "vtt" => "text/vtt; charset=utf-8",
         _ => "application/octet-stream",
     }
 }
@@ -983,7 +1162,8 @@ fn handle_conn(mut sock: TcpStream) -> std::io::Result<()> {
         && name.is_char_boundary(11)
         && valid_id(&name[..11])
         && name.as_bytes()[11] == b'.'
-        && matches!(&name[12..], "mp4" | "webm" | "mkv" | "webp" | "jpg" | "jpeg" | "png");
+        && (matches!(&name[12..], "mp4" | "webm" | "mkv" | "webp" | "jpg" | "jpeg" | "png" | "m4a" | "mp3" | "opus" | "ogg" | "aac")
+            || (name.ends_with(".vtt") && name[12..].chars().all(|c| c.is_ascii_alphanumeric() || c == '.' || c == '-')));
     if tok != p.token || !valid_name {
         return reply(&mut sock, "404 Not Found");
     }
@@ -1103,7 +1283,9 @@ fn handle(msg: &Value) -> Result<Value, String> {
     let text = |k: &str| msg.get(k).and_then(Value::as_str).unwrap_or("").to_string();
     let num = |k: &str, d: u64| msg.get(k).and_then(Value::as_u64).unwrap_or(d);
     match cmd {
-        "search" => search(&text("q"), num("start", 0), num("count", 24).clamp(1, 50)),
+        "search" => search(&text("q"), num("start", 0), num("count", 24).clamp(1, 50), msg.get("f").unwrap_or(&Value::Null)),
+        "suggest" => suggest(&text("q")),
+        "oembed" => oembed(&text("id")),
         "feed" => feed(&text("kind"), num("start", 0), num("count", 24).clamp(1, 50)),
         "info" => info(&text("id")),
         "avatar" => avatar(&text("cid")),
@@ -1144,10 +1326,40 @@ fn handle(msg: &Value) -> Result<Value, String> {
             Ok(json!(true))
         }
         "dl_list" => Ok(dl_list()),
-        "dl_start" => dl_start(&text("id"), num("quality", 720), msg.get("meta").cloned().unwrap_or(Value::Null)),
+        "dl_start" => dl_start(&text("id"), msg, msg.get("meta").cloned().unwrap_or(Value::Null)),
         "dl_cancel" => dl_cancel(&text("id")),
         "dl_delete" => dl_delete(&text("id")),
         "dl_clear" => dl_clear(),
+        "notify" => notify(&text("title"), &text("body")),
+        "startup_get" => Ok(json!(startup_get())),
+        "startup_set" => startup_set(msg.get("on").and_then(Value::as_bool).unwrap_or(false)),
+        "export_save" => export_save(&text("text")),
+        "import_pick" => import_pick(),
+        "take_import" => Ok(take_import()),
+        "portable_state" => Ok(json!({ "on": portable_marker().exists(), "dir": exe_dir().join("YTlite-data").to_string_lossy() })),
+        "portable_enable" => portable_enable(&text("backup")),
+        "portable_disable" => portable_disable(),
+        "restart" => {
+            thread::spawn(|| {
+                thread::sleep(Duration::from_millis(300));
+                restart_app();
+            });
+            Ok(json!(true))
+        }
+        "set_tray" => {
+            let on = msg.get("on").and_then(Value::as_bool).unwrap_or(false);
+            let _ = fs::remove_file(paths().data.join("tray-on"));
+            if on {
+                let _ = fs::write(paths().data.join("tray-on"), "1");
+            }
+            send(UserEvent::Tray(on));
+            Ok(json!(on))
+        }
+        "tray_get" => Ok(json!(flag("tray-on"))),
+        "disk" => {
+            let (free, total) = disk_free(&paths().dl);
+            Ok(json!({ "free": free, "total": total }))
+        }
         "open_folder" => {
             let p = &paths().dl;
             let _ = fs::create_dir_all(p);
@@ -1169,11 +1381,144 @@ fn handle(msg: &Value) -> Result<Value, String> {
     }
 }
 
+// ------------------------------------------------------------ app extras ----
+
+const RUN_KEY: &str = r"HKCU\Software\Microsoft\Windows\CurrentVersion\Run";
+
+fn exe_dir() -> PathBuf {
+    std::env::current_exe().ok().and_then(|p| p.parent().map(PathBuf::from)).unwrap_or_default()
+}
+fn portable_marker() -> PathBuf {
+    exe_dir().join("portable")
+}
+fn flag(name: &str) -> bool {
+    paths().data.join(name).exists()
+}
+
+/// Toasts need an AppUserModelID; registering one gives them the YTlite name and icon instead of PowerShell's.
+fn ensure_aumid() {
+    let icon = paths().data.join("toast-icon.png");
+    if !icon.is_file() {
+        let _ = fs::write(&icon, include_bytes!("../assets/icon256.png"));
+    }
+    let key = r"HKCU\Software\Classes\AppUserModelId\YTlite";
+    for (n, v) in [("DisplayName", "YTlite".to_string()), ("IconUri", icon.to_string_lossy().to_string())] {
+        let mut c = Command::new("reg");
+        c.args(["add", key, "/v", n, "/t", "REG_SZ", "/d", &v, "/f"]);
+        no_window(&mut c);
+        let _ = c.output();
+    }
+}
+
+fn notify(title: &str, body: &str) -> Result<Value, String> {
+    ensure_aumid();
+    let script = "[Windows.UI.Notifications.ToastNotificationManager, Windows.UI.Notifications, ContentType = WindowsRuntime] | Out-Null; \
+        $x = [Windows.UI.Notifications.ToastNotificationManager]::GetTemplateContent([Windows.UI.Notifications.ToastTemplateType]::ToastText02); \
+        $t = $x.GetElementsByTagName('text'); $t.Item(0).AppendChild($x.CreateTextNode($env:YT_T)) | Out-Null; $t.Item(1).AppendChild($x.CreateTextNode($env:YT_B)) | Out-Null; \
+        [Windows.UI.Notifications.ToastNotificationManager]::CreateToastNotifier('YTlite').Show([Windows.UI.Notifications.ToastNotification]::new($x))";
+    let mut c = Command::new("powershell.exe");
+    c.args(["-NoProfile", "-NonInteractive", "-WindowStyle", "Hidden", "-Command", script]).env("YT_T", title).env("YT_B", body);
+    no_window(&mut c);
+    c.spawn().map(|_| json!(true)).map_err(|e| e.to_string())
+}
+
+fn startup_get() -> bool {
+    let mut c = Command::new("reg");
+    c.args(["query", RUN_KEY, "/v", "YTlite"]);
+    no_window(&mut c);
+    c.output().map(|o| o.status.success()).unwrap_or(false)
+}
+fn startup_set(on: bool) -> Result<Value, String> {
+    let mut c = Command::new("reg");
+    if on {
+        let exe = std::env::current_exe().map_err(|e| e.to_string())?;
+        c.args(["add", RUN_KEY, "/v", "YTlite", "/t", "REG_SZ", "/d", &format!("\"{}\" --startup", exe.display()), "/f"]);
+    } else {
+        c.args(["delete", RUN_KEY, "/v", "YTlite", "/f"]);
+    }
+    no_window(&mut c);
+    c.output().map(|_| json!(startup_get())).map_err(|e| e.to_string())
+}
+
+/// Windows file dialogs through PowerShell (the same trick the installer uses for its folder chooser).
+fn file_dialog(save: bool, name: &str) -> Option<String> {
+    let body = if save {
+        "$d=New-Object System.Windows.Forms.SaveFileDialog; $d.FileName=$env:YT_N; $d.Filter='YTlite backup (*.json)|*.json'; $d.DefaultExt='json'"
+    } else {
+        "$d=New-Object System.Windows.Forms.OpenFileDialog; $d.Filter='YTlite backup or YouTube Takeout (*.json;*.csv)|*.json;*.csv|All files|*.*'"
+    };
+    let script = format!("Add-Type -AssemblyName System.Windows.Forms; {body}; $o=New-Object System.Windows.Forms.Form -Property @{{TopMost=$true}}; if($d.ShowDialog($o) -eq 'OK'){{ $d.FileName }}");
+    let mut c = Command::new("powershell.exe");
+    c.args(["-NoProfile", "-NonInteractive", "-WindowStyle", "Hidden", "-Command", &script]).env("YT_N", name);
+    no_window(&mut c);
+    let out = String::from_utf8_lossy(&c.output().ok()?.stdout).trim().to_string();
+    (!out.is_empty()).then_some(out)
+}
+fn export_save(text: &str) -> Result<Value, String> {
+    let Some(path) = file_dialog(true, "YTlite-backup.json") else { return Ok(Value::Null) };
+    fs::write(&path, text).map_err(|e| e.to_string())?;
+    Ok(json!(path))
+}
+fn import_pick() -> Result<Value, String> {
+    let Some(path) = file_dialog(false, "") else { return Ok(Value::Null) };
+    let meta = fs::metadata(&path).map_err(|e| e.to_string())?;
+    if meta.len() > 40 * 1024 * 1024 {
+        return Err("That file is too large to be a backup.".into());
+    }
+    let bytes = fs::read(&path).map_err(|e| e.to_string())?;
+    let name = std::path::Path::new(&path).file_stem().map(|s| s.to_string_lossy().to_string()).unwrap_or_default();
+    Ok(json!({ "name": name, "text": String::from_utf8_lossy(&bytes).trim_start_matches('\u{feff}') }))
+}
+
+/// Start a fresh copy of this program a moment from now (so this one has time to release its files), then quit.
+fn restart_app() -> ! {
+    use std::os::windows::process::CommandExt;
+    if let Ok(exe) = std::env::current_exe() {
+        let _ = Command::new("cmd.exe").raw_arg(format!("/d /c ping -n 3 127.0.0.1 >nul & start \"\" \"{}\"", exe.display())).creation_flags(0x0800_0000 | 0x0000_0200).spawn();
+    }
+    std::process::exit(0)
+}
+
+fn portable_enable(backup: &str) -> Result<Value, String> {
+    let target = exe_dir().join("YTlite-data");
+    fs::create_dir_all(&target).map_err(|e| format!("Can't write next to the app: {e}"))?;
+    let mut c = Command::new("robocopy");
+    c.arg(&paths().data).arg(&target).args(["/E", "/XD", "webview", "tmp", "/NFL", "/NDL", "/NJH", "/NJS", "/NP", "/R:1", "/W:1"]);
+    no_window(&mut c);
+    let code = c.status().map_err(|e| e.to_string())?.code().unwrap_or(16);
+    if code >= 8 {
+        return Err("Copying your data failed.".into());
+    }
+    fs::write(target.join("import.json"), backup).map_err(|e| e.to_string())?;
+    fs::write(portable_marker(), "YTlite keeps its data in YTlite-data next to this file. Delete this file to go back.").map_err(|e| e.to_string())?;
+    thread::spawn(|| {
+        thread::sleep(Duration::from_millis(600));
+        restart_app();
+    });
+    Ok(json!(true))
+}
+fn portable_disable() -> Result<Value, String> {
+    fs::remove_file(portable_marker()).map_err(|e| e.to_string())?;
+    thread::spawn(|| {
+        thread::sleep(Duration::from_millis(600));
+        restart_app();
+    });
+    Ok(json!(true))
+}
+fn take_import() -> Value {
+    let f = paths().data.join("import.json");
+    let t = fs::read_to_string(&f).ok();
+    if t.is_some() {
+        let _ = fs::remove_file(&f);
+    }
+    t.map(Value::from).unwrap_or(Value::Null)
+}
+
 // ------------------------------------------------------------------ main ----
 
 fn selftest(q: &str) {
     println!("yt-dlp: {}", tool_path("yt-dlp").display());
-    let r = search(q, 0, 3).expect("search failed");
+    let r = search(q, 0, 3, &Value::Null).expect("search failed");
     let first = &r["items"][0];
     println!("search -> {} items; first: {} ({})", r["items"].as_array().map_or(0, Vec::len), first["title"], first["id"]);
     let i = info(first["id"].as_str().unwrap()).expect("info failed");
@@ -1193,7 +1538,9 @@ fn init() {
         .map(PathBuf::from)
         .unwrap_or_else(std::env::temp_dir)
         .join("ytblock");
-    let data = std::env::var_os("YTLITE_DATA").map(PathBuf::from).unwrap_or(data);
+    // a file called "portable" next to the exe keeps all data beside it instead of in AppData
+    let portable = std::env::current_exe().ok().and_then(|p| p.parent().map(|d| d.to_path_buf())).filter(|d| d.join("portable").is_file()).map(|d| d.join("YTlite-data"));
+    let data = std::env::var_os("YTLITE_DATA").map(PathBuf::from).or(portable).unwrap_or(data);
     let dl = data.join("downloads");
     let _ = fs::create_dir_all(&dl);
     let seed = SystemTime::now().duration_since(UNIX_EPOCH).map(|d| d.as_nanos()).unwrap_or(1);
@@ -1209,6 +1556,20 @@ fn init() {
             });
         }
     });
+}
+
+fn make_tray() -> Option<tray_icon::TrayIcon> {
+    use tray_icon::menu::{Menu, MenuItem, PredefinedMenuItem};
+    let menu = Menu::new();
+    let (show, pp, next, quit) = (
+        MenuItem::with_id("show", "Open YTlite", true, None),
+        MenuItem::with_id("pp", "Play / Pause", true, None),
+        MenuItem::with_id("next", "Next in queue", true, None),
+        MenuItem::with_id("quit", "Quit YTlite", true, None),
+    );
+    menu.append_items(&[&show, &pp, &next, &PredefinedMenuItem::separator(), &quit]).ok()?;
+    let icon = tray_icon::Icon::from_rgba(include_bytes!("../assets/icon64.rgba").to_vec(), 64, 64).ok()?;
+    tray_icon::TrayIconBuilder::new().with_menu(Box::new(menu)).with_menu_on_left_click(false).with_tooltip("YTlite").with_icon(icon).build().ok()
 }
 
 fn main() -> wry::Result<()> {
@@ -1253,6 +1614,7 @@ fn main() -> wry::Result<()> {
         .with_title("YTlite")
         .with_window_icon(icon.clone())
         .with_decorations(false)
+        .with_visible(!(args.iter().any(|a| a == "--startup") && flag("tray-on")))
         .with_inner_size(LogicalSize::new(1360.0, 840.0))
         .with_min_inner_size(LogicalSize::new(820.0, 560.0))
         .build(&event_loop)
@@ -1303,6 +1665,22 @@ fn main() -> wry::Result<()> {
     let webview = builder.build(&window)?;
 
     let mut signin: Option<(tao::window::Window, wry::WebView)> = None;
+    let mut tray: Option<tray_icon::TrayIcon> = None;
+    {
+        let px = proxy.clone();
+        let _ = tray_icon::menu::MenuEvent::set_event_handler(Some(std::sync::Arc::new(move |e: tray_icon::menu::MenuEvent| {
+            let _ = px.send_event(UserEvent::TrayMenu(e.id.0));
+        })));
+        let px = proxy.clone();
+        tray_icon::TrayIconEvent::set_event_handler(Some(move |e: tray_icon::TrayIconEvent| {
+            if let tray_icon::TrayIconEvent::Click { button: tray_icon::MouseButton::Left, button_state: tray_icon::MouseButtonState::Up, .. } = e {
+                let _ = px.send_event(UserEvent::TrayShow);
+            }
+        }));
+    }
+    if flag("tray-on") {
+        send(UserEvent::Tray(true));
+    }
 
     event_loop.run(move |event, target, control_flow| {
         *control_flow = ControlFlow::Wait;
@@ -1354,7 +1732,13 @@ fn main() -> wry::Result<()> {
                 }
                 "min" => window.set_minimized(true),
                 "max" => window.set_maximized(!window.is_maximized()),
-                "close" => *control_flow = ControlFlow::Exit,
+                "close" => {
+                    if tray.is_some() {
+                        window.set_visible(false);
+                    } else {
+                        *control_flow = ControlFlow::Exit;
+                    }
+                }
                 d => {
                     use ResizeDirection::*;
                     let dir = match d {
@@ -1376,6 +1760,28 @@ fn main() -> wry::Result<()> {
             Event::WindowEvent { window_id, event: WindowEvent::Resized(_), .. } if window_id == main_id => {
                 emit(json!({ "type": "win", "max": window.is_maximized() }));
             }
+            Event::UserEvent(UserEvent::Tray(on)) => {
+                if on && tray.is_none() {
+                    tray = make_tray();
+                } else if !on {
+                    tray = None;
+                    window.set_visible(true);
+                }
+            }
+            Event::UserEvent(UserEvent::TrayShow) => {
+                window.set_visible(true);
+                window.set_minimized(false);
+                window.set_focus();
+            }
+            Event::UserEvent(UserEvent::TrayMenu(id)) => match id.as_str() {
+                "show" => {
+                    window.set_visible(true);
+                    window.set_minimized(false);
+                    window.set_focus();
+                }
+                "quit" => *control_flow = ControlFlow::Exit,
+                op => emit(json!({ "type": "tray", "op": op })),
+            },
             Event::UserEvent(UserEvent::RefreshCookies) => {
                 if signed_in() {
                     harvest_cookies(&webview);
@@ -1383,7 +1789,11 @@ fn main() -> wry::Result<()> {
             }
             Event::WindowEvent { window_id, event: WindowEvent::CloseRequested, .. } => {
                 if window_id == main_id {
-                    *control_flow = ControlFlow::Exit;
+                    if tray.is_some() {
+                        window.set_visible(false);
+                    } else {
+                        *control_flow = ControlFlow::Exit;
+                    }
                 } else if signin.as_ref().map_or(false, |(w, _)| w.id() == window_id) {
                     signin = None;
                 }

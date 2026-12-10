@@ -204,7 +204,7 @@ async function pumpQueue() {
     while (DLQ.list.length && dlCount() < DL.max) {
       const q = DLQ.list[0]; DLQ.remove(q.id);
       if (DL.items.some((i) => i.id === q.id) || DL.active[q.id]) continue;
-      try { await call('dl_start', { id: q.id, quality: cfg.dlq, meta: q.meta }); DL.active[q.id] = { pct: 0, speed: '', eta: '', meta: q.meta }; }
+      try { await call('dl_start', { id: q.id, ...dlOpts(q.meta?.kind), meta: q.meta }); DL.active[q.id] = { pct: 0, speed: '', eta: '', meta: q.meta }; }
       catch (e) { toast(e.message, 4000); break; }
     }
   } finally { pumping = false; renderDlBadge(); syncDlButton(); renderDlView(true); }
@@ -221,7 +221,7 @@ function renderDlBadge() {
 function localInfo(id) {
   const i = DL.items.find((x) => x.id === id); if (!i) return null;
   return { id, title: i.title, channel: i.channel, subs: null, views: i.views, likes: null, date: i.date, duration: i.duration || 0, description: i.description || '', thumb: i.thumb,
-    video: [], audio: null, progressive: { url: i.url, h: i.height || 0 }, chapters: [], local: true };
+    video: [], audio: null, progressive: { url: i.url, h: i.height || 0 }, chapters: [], local: true, kind: i.kind, subs: i.subs };
 }
 function localThumb(id) { return DL.items.find((x) => x.id === id)?.thumb || null; }
 const localItems = () => DL.items.map((i) => ({ id: i.id, title: i.title, channel: i.channel, duration: i.duration, views: i.views, thumb: i.thumb || '', live: false, verified: false }));
@@ -230,19 +230,19 @@ function relatedFor(q, id) {
   return Promise.resolve({ items: localItems().filter((x) => x.id !== id) });
 }
 
-async function startDownload(id) {
+async function startDownload(id, kind) {
   if (!navigator.onLine) { toast('You’re offline.'); return false; }
   const m = DATA[id] || P.info || {};
   if (dlCount() >= DL.max) {
     if (DLQ.has(id)) { toast('Already in your download queue'); return false; }
-    DLQ.add(id, { title: m.title, channel: m.channel, duration: m.duration, thumb: m.thumb });
+    DLQ.add(id, { title: m.title, channel: m.channel, duration: m.duration, thumb: m.thumb, kind });
     toast(`All ${DL.max} slots are full. Added to the queue; it starts when a slot frees up.`, 4500);
     syncDlButton(); renderDlView(true);
     return false;
   }
   try {
     const meta = { title: m.title, channel: m.channel, duration: m.duration, thumb: m.thumb };
-    await call('dl_start', { id, quality: cfg.dlq, meta });
+    await call('dl_start', { id, ...dlOpts(kind), meta });
     DL.active[id] = { pct: 0, speed: '', eta: '', meta };
     renderDlBadge(); syncDlButton(); renderDlView();
     return true;
@@ -299,7 +299,7 @@ function dlCardHTML(i) {
     <div class="thumb">${i.thumb ? `<img alt="" src="${esc(i.thumb)}">` : ''}<span class="dur">${fmtT(i.duration)}</span>
       <button class="dl-x" data-del="${i.id}" title="Remove download" aria-label="Remove download">${ic('trash')}</button></div>
     <div class="meta"><div class="avatar">${esc(ch[0])}</div><div class="txt"><h3>${esc(i.title)}</h3><p class="chn">${esc(ch)}</p>
-      <p class="st">${i.height ? i.height + 'p · ' : ''}${fmtBytes(i.size)}</p></div></div></a>`;
+      <p class="st">${i.kind === 'audio' ? 'Audio · ' + (i.ext || '').toUpperCase() + ' · ' : i.height ? i.height + 'p · ' : ''}${fmtBytes(i.size)}</p></div></div></a>`;
 }
 function dlActiveHTML(id, a) {
   const m = a.meta || {}, ch = (m.channel || '?').trim();
@@ -408,7 +408,7 @@ function renderSmart(res, free) {
     let ok = 0;
     for (const id of ids) {
       const v = res.items.find((x) => x.id === id); DATA[id] = DATA[id] || v;
-      try { await call('dl_start', { id, quality: cfg.dlq, meta: { title: v.title, channel: v.channel, duration: v.duration, thumb: v.thumb } }); DL.active[id] = { pct: 0, speed: '', eta: '', meta: v }; ok++; }
+      try { await call('dl_start', { id, ...dlOpts(), meta: { title: v.title, channel: v.channel, duration: v.duration, thumb: v.thumb } }); DL.active[id] = { pct: 0, speed: '', eta: '', meta: v }; ok++; }
       catch (e) { toast(e.message, 4000); break; }
     }
     Modal.close(); renderDlBadge(); syncDlButton();
