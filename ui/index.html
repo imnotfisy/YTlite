@@ -1,0 +1,172 @@
+﻿<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>YTlite</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="stylesheet" href="app.css">
+</head>
+<body>
+<div class="rz n" data-d="n"></div><div class="rz s" data-d="s"></div><div class="rz e" data-d="e"></div><div class="rz w" data-d="w"></div>
+<div class="rz ne" data-d="ne"></div><div class="rz nw" data-d="nw"></div><div class="rz se" data-d="se"></div><div class="rz sw" data-d="sw"></div>
+<header id="top">
+  <a class="logo" href="#/home" aria-label="YTlite home">
+    <svg viewBox="0 0 32 32"><rect x="1" y="6" width="30" height="20" rx="6.5" fill="var(--logo)"/><path d="M13 11.5v9l8-4.5z" fill="#fff"/></svg>
+    <div><b>YT</b><span>lite</span></div>
+  </a>
+
+  <form id="searchForm" class="search" autocomplete="off">
+    <div class="field">
+      <svg class="ic" viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="M21 21l-4.3-4.3"/></svg>
+      <input id="q" type="text" placeholder="Search" spellcheck="false">
+      <kbd>/</kbd>
+    </div>
+  </form>
+
+  <div class="actions">
+    <button id="btnAccount" class="btn acct-signin" title="Account"></button>
+    <button id="btnSettings" class="icon-btn" title="Settings" aria-label="Settings"></button>
+  </div>
+</header>
+<div class="winctl" role="group" aria-label="Window controls">
+  <button id="wMin" aria-label="Minimise"><svg viewBox="0 0 12 12"><path d="M2 6h8"/></svg></button>
+  <button id="wMax" aria-label="Maximise"><svg viewBox="0 0 12 12"><rect x="2.2" y="2.2" width="7.6" height="7.6" rx="1"/></svg></button>
+  <button id="wClose" class="x" aria-label="Close"><svg viewBox="0 0 12 12"><path d="M2.5 2.5l7 7M9.5 2.5l-7 7"/></svg></button>
+</div>
+<div id="splash">
+  <div class="sp-drag"></div>
+  <div class="sp-mid">
+    <div class="sp-logo">
+      <i class="sp-glow"></i>
+      <svg viewBox="0 0 32 32"><rect class="sp-rect" x="1" y="6" width="30" height="20" rx="6.5"/><path class="sp-play" d="M13 11.5v9l8-4.5z"/></svg>
+      <div class="sp-word"><b>YT</b><span>lite</span></div>
+    </div>
+    <div class="sp-line"><i></i></div>
+    <div id="spBody"></div>
+  </div>
+</div>
+
+<nav id="side">
+  <div class="items"></div>
+</nav>
+
+<main id="main">
+  <section id="view-grid" class="view">
+    <div class="head"><h1 id="gridTitle"></h1><p id="gridSub"></p><button id="clearHist" class="btn" hidden>Clear history</button><div id="gridActions" class="head-actions"></div></div>
+    <div id="grid" class="grid"></div>
+    <div id="empty" class="empty" hidden></div>
+    <div id="sentinel"></div>
+  </section>
+
+  <section id="view-dl" class="view">
+    <div class="head"><h1>Downloads</h1><p id="dlSub"></p>
+      <div class="head-actions"><button id="dlSmart" class="btn primary">Smart download</button><button id="dlFolder" class="btn">Open folder</button></div></div>
+    <div id="dlMeter" class="meter"></div>
+    <div id="dlList" class="grid"></div>
+    <div id="dlEmpty" class="empty" hidden></div>
+  </section>
+
+  <section id="view-watch" class="view">
+    <div class="wcol">
+      <div id="ph" class="ph"></div>
+      <h1 id="wTitle" class="wtitle"></h1>
+      <div class="wmeta">
+        <div class="chan">
+          <div id="wAvatar" class="avatar big"></div>
+          <div><a id="wChannel" class="cname" href="#"></a><div id="wSubs" class="csubs"></div></div>
+        </div>
+        <div class="wbtns">
+          <button id="bSave" class="btn"></button>
+          <button id="bDl" class="btn"></button>
+          <button id="bPip" class="btn" title="Picture in picture"></button>
+          <button id="bTx" class="btn" title="Transcript"></button>
+          <button id="bTheater" class="btn" title="Theater mode (t)">Theater</button>
+          <button id="bShare" class="btn">Copy link</button>
+          <button id="bOpen" class="btn">Open on YouTube</button>
+        </div>
+      </div>
+      <div id="wDesc" class="desc">
+        <div class="stats"><span id="wViews"></span><span id="wDate"></span><span id="wLikes"></span></div>
+        <div id="chapters" class="chapters"></div>
+        <div id="descText" class="dtext"></div>
+        <button id="descMore" class="more">Show more</button>
+      </div>
+    </div>
+    <aside class="rel">
+      <h3>Up next</h3>
+      <div id="related"></div>
+    </aside>
+  </section>
+</main>
+
+<!-- The single persistent player. It floats above the page and follows #ph. -->
+<div id="stage" class="hidden">
+  <canvas id="amb" width="64" height="36"></canvas>
+  <div class="frame">
+    <video id="v" playsinline preload="auto"></video>
+    <audio id="a" preload="auto"></audio>
+    <img id="poster" class="poster" alt="">
+    <div class="spin"><i></i></div>
+    <div class="burst"></div>
+    <div class="ripple l"><span>«  10s</span></div>
+    <div class="ripple r"><span>10s  »</span></div>
+    <div class="err" id="perr"></div>
+
+    <div class="upnext" id="upnext">
+      <svg viewBox="0 0 44 44" class="ring"><circle cx="22" cy="22" r="19"/><circle class="fg" cx="22" cy="22" r="19"/></svg>
+      <div class="un-t"><small>Up next</small><b id="unTitle"></b></div>
+      <button class="btn" id="unCancel">Cancel</button>
+    </div>
+
+    <div class="ctl" id="ctl">
+      <div class="track" id="track">
+        <div class="tip" id="tip"><span id="tipT"></span><em id="tipC"></em></div>
+        <div class="bar"><i class="buf"></i><i class="played"></i><div class="segs" id="segs"></div><div class="chs" id="chs"></div></div>
+        <div class="thumbdot"></div>
+      </div>
+      <div class="row">
+        <button class="cb" id="cPlay" title="Play / pause (space)"></button>
+        <div class="vol">
+          <button class="cb" id="cMute" title="Mute (m)"></button>
+          <input id="cVol" type="range" min="0" max="1" step="0.01" value="1">
+        </div>
+        <div class="time"><span id="tCur">0:00</span><em>/</em><span id="tDur">0:00</span></div>
+        <div class="sp"></div>
+        <div class="mwrap">
+          <button class="cb txt" id="cSpeed" title="Speed">1×</button>
+          <div class="menu" id="mSpeed"></div>
+        </div>
+        <div class="mwrap">
+          <button class="cb txt" id="cQual" title="Quality">HD</button>
+          <div class="menu" id="mQual"></div>
+        </div>
+        <button class="cb" id="cMini" title="Mini player (i)"></button>
+        <button class="cb" id="cFull" title="Fullscreen (f)"></button>
+      </div>
+    </div>
+
+    <div class="mini-ctl">
+      <div class="mini-title" id="miniTitle"></div>
+      <div class="mini-btns">
+        <button class="cb" id="mPlay"></button>
+        <button class="cb" id="mExpand"></button>
+        <button class="cb" id="mClose"></button>
+      </div>
+      <div class="mini-prog"><i></i></div>
+    </div>
+  </div>
+</div>
+
+<div id="offline" hidden><span>You're offline. Only downloaded videos can be played.</span><a class="btn" href="#/downloads">Open Downloads</a></div>
+
+<div id="modal" class="modal" hidden>
+  <div class="scrim"></div>
+  <div class="dialog" role="dialog" aria-modal="true"></div>
+</div>
+
+<div id="toasts"></div>
+<script src="app.js"></script>
+<script src="features.js"></script>
+<script src="extras.js"></script>
+</body>
+</html>

@@ -1,0 +1,268 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>YTlite Setup</title>
+<style>
+  :root { --bg: #0a0a10; --s1: #12121b; --line: rgba(255,255,255,.09); --text: #f4f3fb; --muted: #9a98b0; --a1: #8b5cf6; --a2: #ec4899; --ok: #46e0a0; --bad: #ff6b81; --ease: cubic-bezier(.2,.8,.2,1); }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body { width: 100%; height: 100%; background: transparent; overflow: hidden; font: 14px/1.5 'Segoe UI Variable Text', 'Segoe UI', system-ui, sans-serif; color: var(--text); -webkit-font-smoothing: antialiased; user-select: none; }
+  button { font: inherit; color: inherit; border: 0; background: none; cursor: pointer; }
+
+  .win { position: absolute; inset: 20px; border-radius: 26px; background: var(--bg); border: 1px solid var(--line); overflow: hidden; display: grid; grid-template-columns: 330px 1fr;
+    box-shadow: 0 30px 70px -20px rgba(0,0,0,.85), 0 0 0 1px rgba(0,0,0,.5); animation: winIn .7s var(--ease) both; }
+  @keyframes winIn { from { opacity: 0; transform: translateY(18px) scale(.965); } }
+
+  /* left: the living picture */
+  .art { position: relative; overflow: hidden; background: #0b0a14; border-right: 1px solid var(--line); }
+  .blob { position: absolute; border-radius: 50%; filter: blur(46px); opacity: .55; will-change: transform; }
+  .b1 { width: 300px; height: 300px; left: -80px; top: -60px; background: #7c4dff; animation: d1 14s ease-in-out infinite alternate; }
+  .b2 { width: 260px; height: 260px; right: -110px; top: 190px; background: #ec4899; animation: d2 17s ease-in-out infinite alternate; }
+  .b3 { width: 240px; height: 240px; left: 10px; bottom: -110px; background: #3d8bff; animation: d3 19s ease-in-out infinite alternate; }
+  @keyframes d1 { to { transform: translate(120px, 150px) scale(1.2); } } @keyframes d2 { to { transform: translate(-150px, -90px) scale(.85); } } @keyframes d3 { to { transform: translate(110px, -120px) scale(1.25); } }
+  .dots { position: absolute; inset: 0; background-image: radial-gradient(rgba(255,255,255,.14) 1px, transparent 1.4px); background-size: 22px 22px; mask-image: radial-gradient(70% 60% at 50% 45%, #000, transparent); -webkit-mask-image: radial-gradient(70% 60% at 50% 45%, #000, transparent); opacity: .5; animation: drift 24s linear infinite; }
+  @keyframes drift { to { background-position: 22px 44px; } }
+  .stagebox { position: absolute; inset: 0; display: grid; place-items: center; }
+  .ring1, .ring2 { position: absolute; border-radius: 50%; border: 1px solid rgba(255,255,255,.12); }
+  .ring1 { width: 230px; height: 230px; animation: spin 22s linear infinite; } .ring2 { width: 320px; height: 320px; border-style: dashed; border-color: rgba(255,255,255,.07); animation: spin 40s linear infinite reverse; }
+  .ring1::after { content: ''; position: absolute; top: -5px; left: 50%; width: 10px; height: 10px; border-radius: 50%; background: var(--a2); box-shadow: 0 0 16px var(--a2); }
+  .ring2::after { content: ''; position: absolute; bottom: 20px; left: 14px; width: 8px; height: 8px; border-radius: 50%; background: var(--a1); box-shadow: 0 0 14px var(--a1); }
+  @keyframes spin { to { transform: rotate(360deg); } }
+  .logo { position: relative; width: 150px; height: 150px; animation: logoIn 1s .15s var(--ease) both, float 5.5s 1.2s ease-in-out infinite; filter: drop-shadow(0 26px 40px rgba(139,92,246,.55)); overflow: visible; }
+  .logo .r { fill: var(--a1); } .logo .p { fill: #fff; transform-origin: 17px 16px; animation: playPop .6s .65s var(--ease) both; }
+  @keyframes logoIn { from { opacity: 0; transform: scale(.4) rotate(-18deg); } } @keyframes float { 50% { transform: translateY(-12px) rotate(1.5deg); } }
+  @keyframes playPop { from { transform: scale(0); } }
+  .ver { position: absolute; left: 0; right: 0; bottom: 28px; text-align: center; font-size: 12px; color: #aaa8c4; letter-spacing: .04em; animation: up .8s .7s var(--ease) both; }
+  .ver b { display: inline-block; padding: 4px 11px; border-radius: 999px; background: rgba(255,255,255,.08); border: 1px solid var(--line); font-weight: 650; color: #e8e6f6; }
+  .busy .logo { animation: logoIn 1s .15s var(--ease) both, pulse 1.6s 1s ease-in-out infinite; } @keyframes pulse { 50% { transform: scale(1.06); filter: drop-shadow(0 26px 56px rgba(236,72,153,.7)); } }
+  .busy .ring1 { animation-duration: 5s; } .busy .ring2 { animation-duration: 11s; }
+  canvas#fx { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
+
+  /* right: the steps */
+  .main { position: relative; }
+  .bar { position: absolute; left: 0; right: 0; top: 0; height: 52px; display: flex; justify-content: flex-end; align-items: center; padding: 0 12px; gap: 4px; z-index: 5; }
+  .wb { width: 34px; height: 34px; border-radius: 10px; display: grid; place-items: center; color: var(--muted); transition: background .2s, color .2s, transform .2s; } .wb:hover { background: rgba(255,255,255,.08); color: #fff; } .wb.x:hover { background: #e5484d; } .wb:active { transform: scale(.9); } .wb[disabled] { opacity: .3; pointer-events: none; }
+  .wb svg { width: 14px; height: 14px; stroke: currentColor; stroke-width: 1.8; fill: none; stroke-linecap: round; }
+  .step { position: absolute; inset: 0; padding: 70px 46px 40px; display: flex; flex-direction: column; justify-content: center; opacity: 0; pointer-events: none; transform: translateX(40px); transition: opacity .45s var(--ease), transform .6s var(--ease); }
+  .step.on { opacity: 1; pointer-events: auto; transform: none; } .step.off { transform: translateX(-40px); }
+  .pre { font-size: 11.5px; letter-spacing: .16em; text-transform: uppercase; font-weight: 700; color: var(--a2); margin-bottom: 12px; }
+  h1 { font-size: 36px; line-height: 1.08; letter-spacing: -.025em; font-weight: 780; margin-bottom: 14px; }
+  h1 span { display: inline-block; opacity: 0; transform: translateY(22px); filter: blur(6px); } .on h1 span { animation: word .8s var(--ease) forwards; animation-delay: calc(var(--i) * 90ms + 120ms); } @keyframes word { to { opacity: 1; transform: none; filter: none; } }
+  .grad { background: linear-gradient(90deg, var(--a1), var(--a2), var(--a1)); background-size: 200% 100%; -webkit-background-clip: text; background-clip: text; color: transparent; animation: shine 4s linear infinite; } @keyframes shine { to { background-position: -200% 0; } }
+  .lead { color: var(--muted); font-size: 15px; max-width: 410px; margin-bottom: 22px; }
+  .rise { opacity: 0; transform: translateY(16px); } .on .rise { animation: up .75s var(--ease) forwards; animation-delay: calc(var(--d, 0) * 1ms + 450ms); } @keyframes up { from { opacity: 0; transform: translateY(16px); } to { opacity: 1; transform: none; } }
+
+  .chips { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 20px; } .chip { padding: 6px 12px; border-radius: 999px; font-size: 12.5px; background: rgba(255,255,255,.05); border: 1px solid var(--line); color: #cfcde3; }
+  .where { display: flex; align-items: center; gap: 10px; padding: 10px 12px 10px 14px; border-radius: 14px; background: var(--s1); border: 1px solid var(--line); margin-bottom: 16px; max-width: 450px; transition: border-color .25s; } .where:hover { border-color: rgba(139,92,246,.5); }
+  .where .t { flex: 1; min-width: 0; } .where small { display: block; font-size: 11px; color: var(--muted); letter-spacing: .08em; text-transform: uppercase; font-weight: 700; } .where code { display: block; font: 13px 'Cascadia Mono', Consolas, monospace; color: #e2e0f2; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; direction: rtl; text-align: left; }
+  .where button { padding: 7px 14px; border-radius: 10px; background: rgba(255,255,255,.08); font-weight: 650; font-size: 13px; transition: background .2s, transform .2s; } .where button:hover { background: rgba(255,255,255,.15); transform: translateY(-1px); }
+  .where.lock button { display: none; }
+
+  .go { position: relative; align-self: flex-start; padding: 0 34px; height: 50px; border-radius: 16px; font-weight: 750; font-size: 16px; color: #fff; background: linear-gradient(135deg, var(--a1), var(--a2)); overflow: hidden; box-shadow: 0 16px 36px -12px rgba(160,80,240,.7); transition: transform .25s var(--ease), box-shadow .25s; }
+  .go:hover { transform: translateY(-3px) scale(1.02); box-shadow: 0 22px 44px -12px rgba(180,90,240,.85); } .go:active { transform: scale(.97); }
+  .go::after { content: ''; position: absolute; top: 0; bottom: 0; width: 60px; left: -90px; background: linear-gradient(100deg, transparent, rgba(255,255,255,.55), transparent); transform: skewX(-18deg); animation: sweep 3.2s 1.6s infinite; } @keyframes sweep { 0%, 60% { left: -90px; } 100% { left: 140%; } }
+  .go.danger { background: linear-gradient(135deg, #e5484d, #ff7a59); box-shadow: 0 16px 36px -12px rgba(229,72,77,.7); }
+  .fine { margin-top: 14px; font-size: 12px; color: #77758d; }
+
+  /* installing */
+  .prog { display: flex; align-items: center; gap: 30px; margin: 4px 0 26px; }
+  .dial { position: relative; width: 148px; height: 148px; flex: none; } .dial svg { width: 100%; height: 100%; transform: rotate(-90deg); overflow: visible; }
+  .dial .tr { fill: none; stroke: rgba(255,255,255,.08); stroke-width: 9; } .dial .fg { fill: none; stroke: url(#g); stroke-width: 9; stroke-linecap: round; stroke-dasharray: 402; stroke-dashoffset: 402; filter: drop-shadow(0 0 10px rgba(236,72,153,.55)); transition: stroke-dashoffset .35s linear; }
+  .dial .n { position: absolute; inset: 0; display: grid; place-items: center; font-size: 36px; font-weight: 780; font-variant-numeric: tabular-nums; letter-spacing: -.02em; } .dial .n small { font-size: 16px; font-weight: 650; color: var(--muted); margin-left: 1px; }
+  .what h2 { font-size: 24px; letter-spacing: -.02em; margin-bottom: 6px; } .what p { color: var(--muted); }
+  .list { display: grid; gap: 9px; } .it { display: flex; align-items: center; gap: 12px; color: #77758d; transition: color .4s; } .it i { width: 20px; height: 20px; border-radius: 50%; border: 2px solid rgba(255,255,255,.14); display: grid; place-items: center; flex: none; transition: all .4s var(--ease); }
+  .it i svg { width: 11px; height: 11px; stroke: #04130c; stroke-width: 3; fill: none; stroke-linecap: round; stroke-linejoin: round; stroke-dasharray: 20; stroke-dashoffset: 20; transition: stroke-dashoffset .45s .1s; }
+  .it.now { color: var(--text); } .it.now i { border-color: var(--a2); border-top-color: transparent; animation: spin .9s linear infinite; }
+  .it.done { color: #aaa8c4; } .it.done i { background: var(--ok); border-color: var(--ok); animation: none; } .it.done i svg { stroke-dashoffset: 0; }
+  .shim { margin-top: 24px; height: 5px; border-radius: 5px; background: rgba(255,255,255,.07); overflow: hidden; max-width: 440px; } .shim i { display: block; width: 35%; height: 100%; border-radius: 5px; background: linear-gradient(90deg, transparent, var(--a2), transparent); animation: slide 1.3s ease-in-out infinite; } @keyframes slide { from { margin-left: -35%; } to { margin-left: 100%; } }
+
+  /* done */
+  .tick { width: 84px; height: 84px; margin-bottom: 22px; overflow: visible; } .tick circle { fill: none; stroke: var(--ok); stroke-width: 4; stroke-dasharray: 252; stroke-dashoffset: 252; transform: rotate(-90deg); transform-origin: center; }
+  .tick path { fill: none; stroke: var(--ok); stroke-width: 6; stroke-linecap: round; stroke-linejoin: round; stroke-dasharray: 60; stroke-dashoffset: 60; }
+  .on .tick circle { animation: draw .9s .15s var(--ease) forwards; } .on .tick path { animation: draw .55s .85s var(--ease) forwards; } @keyframes draw { to { stroke-dashoffset: 0; } }
+  .on .tick { animation: pop .6s 1.2s var(--ease); } @keyframes pop { 40% { transform: scale(1.14); } }
+  .opt { display: flex; align-items: center; gap: 12px; margin-bottom: 14px; cursor: pointer; font-size: 14.5px; width: fit-content; }
+  .sw { width: 42px; height: 24px; border-radius: 24px; background: rgba(255,255,255,.14); position: relative; transition: background .3s; flex: none; } .sw::after { content: ''; position: absolute; left: 3px; top: 3px; width: 18px; height: 18px; border-radius: 50%; background: #fff; transition: transform .35s cubic-bezier(.34,1.56,.64,1); box-shadow: 0 2px 6px rgba(0,0,0,.4); }
+  .opt.on .sw { background: linear-gradient(135deg, var(--a1), var(--a2)); } .opt.on .sw::after { transform: translateX(18px); }
+  .err { color: var(--bad); }
+  .row { display: flex; gap: 10px; } .ghost { height: 50px; padding: 0 24px; border-radius: 16px; background: rgba(255,255,255,.08); font-weight: 650; transition: background .2s, transform .2s; } .ghost:hover { background: rgba(255,255,255,.15); transform: translateY(-2px); }
+  .spacer { height: 8px; }
+
+  @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation-duration: .01ms !important; animation-iteration-count: 1 !important; transition-duration: .01ms !important; } .rise, h1 span { opacity: 1; transform: none; filter: none; } }
+</style>
+</head>
+<body>
+<div class="win" id="win">
+  <div class="art" id="art">
+    <div class="blob b1"></div><div class="blob b2"></div><div class="blob b3"></div>
+    <div class="dots"></div>
+    <div class="stagebox"><div class="ring2"></div><div class="ring1"></div>
+      <svg class="logo" viewBox="0 0 32 32"><rect class="r" x="1" y="6" width="30" height="20" rx="6.5"/><path class="p" d="M13 11.5v9l8-4.5z"/></svg></div>
+    <canvas id="fx"></canvas>
+    <div class="ver"><b id="ver">YTlite</b></div>
+  </div>
+
+  <div class="main">
+    <div class="bar" id="bar">
+      <button class="wb" id="min" aria-label="Minimise"><svg viewBox="0 0 14 14"><path d="M2 7h10"/></svg></button>
+      <button class="wb x" id="close" aria-label="Close"><svg viewBox="0 0 14 14"><path d="M2.5 2.5l9 9M11.5 2.5l-9 9"/></svg></button>
+    </div>
+
+    <!-- 1: welcome -->
+    <section class="step" id="s-welcome">
+      <div class="pre rise" style="--d:0" id="pre">Welcome</div>
+      <h1 id="h1"></h1>
+      <p class="lead rise" style="--d:350" id="lead">A private, ad-free way to watch YouTube. It takes about a minute.</p>
+      <div class="chips rise" style="--d:480" id="chips"><span class="chip">No ads</span><span class="chip">Offline downloads</span><span class="chip">Playlists &amp; stats</span><span class="chip">Light and fast</span></div>
+      <div class="where rise" style="--d:600" id="where"><div class="t"><small>Install to</small><code id="dir"></code></div><button id="change">Change</button></div>
+      <label class="opt on rise" style="--d:660" id="optDesk"><span class="sw"></span>Add a desktop shortcut</label>
+      <div class="rise" style="--d:720"><button class="go" id="go">Install</button><div class="fine" id="fine">Just for you. No administrator needed.</div></div>
+    </section>
+
+    <!-- 2: working -->
+    <section class="step" id="s-busy">
+      <div class="pre" id="busyPre">Installing</div>
+      <div class="prog">
+        <div class="dial"><svg viewBox="0 0 148 148"><defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#8b5cf6"/><stop offset="1" stop-color="#ec4899"/></linearGradient></defs><circle class="tr" cx="74" cy="74" r="64"/><circle class="fg" id="fg" cx="74" cy="74" r="64"/></svg><div class="n"><div><span id="pct">0</span><small>%</small></div></div></div>
+        <div class="what"><h2 id="phase">Getting ready</h2><p id="sub">Please keep this window open.</p></div>
+      </div>
+      <div class="list" id="list"></div>
+      <div class="shim"><i></i></div>
+    </section>
+
+    <!-- 3: done -->
+    <section class="step" id="s-done">
+      <svg class="tick" viewBox="0 0 84 84"><circle cx="42" cy="42" r="40"/><path d="M25 43l12 12 23-26"/></svg>
+      <h1 id="h1d"></h1>
+      <p class="lead rise" style="--d:900" id="leadd"></p>
+      <label class="opt on rise" style="--d:1000" id="opt"><span class="sw"></span>Open YTlite now</label>
+      <div class="rise" style="--d:1100"><button class="go" id="fin">Finish</button></div>
+    </section>
+
+    <!-- 4: uninstall -->
+    <section class="step" id="s-un">
+      <div class="pre rise" style="--d:0">Uninstall</div>
+      <h1 id="h1u"></h1>
+      <p class="lead rise" style="--d:350">This removes YTlite and its shortcuts from your PC.</p>
+      <label class="opt rise" style="--d:500" id="optData"><span class="sw"></span>Also delete my downloads, history and settings</label>
+      <div class="spacer"></div>
+      <div class="row rise" style="--d:620"><button class="go danger" id="goUn">Uninstall</button><button class="ghost" id="keep">Keep YTlite</button></div>
+    </section>
+
+    <!-- 5: problem -->
+    <section class="step" id="s-err">
+      <div class="pre err">Something went wrong</div>
+      <h1 id="h1e"></h1>
+      <p class="lead rise" style="--d:300" id="errmsg"></p>
+      <div class="row rise" style="--d:450"><button class="go" id="retry">Try again</button><button class="ghost" id="quit">Close</button></div>
+    </section>
+  </div>
+</div>
+
+<script>
+(() => {
+  const $ = (id) => document.getElementById(id);
+  const pend = {}; let n = 0;
+  const call = (cmd, args = {}) => new Promise((res) => { const id = ++n; pend[id] = res; window.ipc.postMessage(JSON.stringify({ ...args, cmd, _r: id })); });
+  window.__rx = (m) => { const r = pend[m.id]; if (r) { delete pend[m.id]; r(m.ok ? m.data : { __err: m.err }); } };
+  const winOp = (op) => window.ipc.postMessage(JSON.stringify({ cmd: 'win', op }));
+  const handlers = {}; window.__ev = (e) => handlers[e.type]?.(e);
+  const state = { dir: '', existing: null, mode: 'install', desktop: true, open: true, busy: false, uninstalling: false };
+
+  $('art').addEventListener('mousedown', (e) => { if (e.button === 0) winOp('drag'); });
+  $('bar').addEventListener('mousedown', (e) => { if (e.button === 0 && !e.target.closest('button')) winOp('drag'); });
+  $('min').onclick = () => winOp('min'); $('close').onclick = () => winOp('close'); $('quit').onclick = () => winOp('close');
+  document.addEventListener('contextmenu', (e) => e.preventDefault());
+
+  const words = (el, text, grad) => { el.innerHTML = text.split(' ').map((w, i) => `<span style="--i:${i}">${grad && grad.includes(w) ? `<b class="grad">${w}</b>` : w}</span>`).join(' '); };
+  let cur = null;
+  function show(id) {
+    const next = $(id); if (cur === next) return;
+    if (cur) { cur.classList.remove('on'); cur.classList.add('off'); const old = cur; setTimeout(() => old.classList.remove('off'), 650); }
+    cur = next; next.classList.remove('off'); void next.offsetWidth; next.classList.add('on');
+  }
+
+  // confetti on the left picture
+  const cv = $('fx'), cx = cv.getContext('2d'); let bits = [], raf = 0;
+  function burst() {
+    const r = cv.getBoundingClientRect(); cv.width = r.width * devicePixelRatio; cv.height = r.height * devicePixelRatio; cx.scale(devicePixelRatio, devicePixelRatio);
+    const cols = ['#8b5cf6', '#ec4899', '#46e0a0', '#3d8bff', '#ffd166', '#ff7a90'];
+    for (let i = 0; i < 110; i++) { const a = Math.random() * Math.PI * 2, s = 3 + Math.random() * 8; bits.push({ x: r.width / 2, y: r.height / 2, vx: Math.cos(a) * s, vy: Math.sin(a) * s - 4, w: 5 + Math.random() * 6, h: 3 + Math.random() * 5, r: Math.random() * 6, vr: (Math.random() - .5) * .4, c: cols[i % cols.length], life: 1 }); }
+    cancelAnimationFrame(raf); const W = r.width, H = r.height;
+    const tick = () => { cx.clearRect(0, 0, W, H); bits = bits.filter((b) => b.life > 0 && b.y < H + 30);
+      for (const b of bits) { b.x += b.vx; b.y += b.vy; b.vy += .22; b.vx *= .985; b.r += b.vr; b.life -= .006; cx.save(); cx.globalAlpha = Math.max(0, b.life); cx.translate(b.x, b.y); cx.rotate(b.r); cx.fillStyle = b.c; cx.fillRect(-b.w / 2, -b.h / 2, b.w, b.h); cx.restore(); }
+      if (bits.length) raf = requestAnimationFrame(tick); };
+    tick();
+  }
+
+  // the progress dial and the checklist
+  const STAGES = {
+    install: [[0, 'Getting ready'], [6, 'Copying YTlite'], [76, 'Adding shortcuts'], [93, 'Finishing up']],
+    uninstall: [[0, 'Getting ready'], [30, 'Removing shortcuts'], [55, 'Cleaning up'], [75, 'Removing files']],
+  };
+  let shown = 0, target = 0, anim = 0, stages = STAGES.install;
+  function buildList() {
+    $('list').innerHTML = stages.map(([at, t]) => `<div class="it" data-at="${at}"><i><svg viewBox="0 0 12 12"><path d="M2 6.5l2.6 2.6L10 3.2"/></svg></i>${t}</div>`).join('');
+  }
+  function setPct(p) {
+    target = Math.max(target, Math.min(100, p));
+    if (!anim) anim = requestAnimationFrame(function step() {
+      shown += (target - shown) * .12; if (target - shown < .05) shown = target;
+      $('pct').textContent = Math.floor(shown); $('fg').style.strokeDashoffset = 402 * (1 - shown / 100);
+      const its = [...document.querySelectorAll('#list .it')]; let now = 0; its.forEach((it, i) => { if (shown >= +it.dataset.at) now = i; });
+      its.forEach((it, i) => { it.classList.toggle('done', i < now || shown >= 100); it.classList.toggle('now', i === now && shown < 100); });
+      $('phase').textContent = stages[now][1];
+      anim = (shown < target || (shown < 100 && state.busy)) ? requestAnimationFrame(step) : 0;
+    });
+  }
+  handlers.progress = (e) => setPct(e.pct * 100);
+
+  function begin(kind) {
+    state.busy = true; target = 0; shown = 0; stages = STAGES[kind]; buildList();
+    $('art').classList.add('busy'); $('close').setAttribute('disabled', '');
+    $('busyPre').textContent = kind === 'uninstall' ? 'Removing' : (state.existing || state.mode === 'update') ? 'Updating' : 'Installing';
+    show('s-busy'); setPct(1);
+  }
+  handlers.done = (e) => {
+    state.busy = false; $('art').classList.remove('busy'); $('close').removeAttribute('disabled');
+    if (!e.ok) { words($('h1e'), 'That did not work.'); $('errmsg').textContent = (e.error || 'The installer stopped.') + ' Nothing else on your PC was changed.'; show('s-err'); return; }
+    target = 100; setPct(100);
+    setTimeout(() => {
+      if (state.uninstalling) {
+        words($('h1d'), 'YTlite has been removed.', ['removed.']); $('leadd').textContent = 'Thanks for trying it. You can install it again any time.';
+        $('opt').style.display = 'none'; $('fin').textContent = 'Close';
+      } else {
+        state.dir = e.dir || state.dir;
+        const up = state.existing || state.mode === 'update';
+        words($('h1d'), up ? 'YTlite is up to date.' : 'YTlite is ready.', ['ready.', 'date.']);
+        $('leadd').textContent = up ? 'You are on the newest version. Your downloads and settings are kept.' : 'Find it in your Start menu. The first time it opens it sets up what it needs.';
+      }
+      show('s-done'); setTimeout(burst, 1250);
+      if (state.mode === 'update' && !state.uninstalling) { $('fin').textContent = 'Opening YTlite...'; setTimeout(() => $('fin').click(), 3600); }
+    }, 750);
+  };
+
+  $('go').onclick = () => { state.uninstalling = false; begin('install'); call('install', { dir: state.dir, desktop: state.desktop }); };
+  $('goUn').onclick = () => { state.uninstalling = true; begin('uninstall'); call('uninstall', { deleteData: $('optData').classList.contains('on') }); };
+  $('keep').onclick = () => winOp('close');
+  $('retry').onclick = () => show(state.uninstalling ? 's-un' : 's-welcome');
+  $('change').onclick = async () => { const d = await call('choose_dir'); if (d && !d.__err) { state.dir = d.replace(/[\\/]$/, '') + (/YTlite$/i.test(d) ? '' : '\\YTlite'); $('dir').textContent = state.dir; } };
+  $('optDesk').onclick = () => { state.desktop = !state.desktop; $('optDesk').classList.toggle('on', state.desktop); };
+  $('opt').onclick = () => { state.open = !state.open; $('opt').classList.toggle('on', state.open); };
+  $('optData').onclick = () => $('optData').classList.toggle('on');
+  $('fin').onclick = async () => { if (state.open && !state.uninstalling) call('launch', { dir: state.dir }); setTimeout(() => winOp('close'), 150); };
+
+  (async () => {
+    const i = await call('info'); state.dir = i.dir || ''; state.existing = i.existing; state.mode = i.mode;
+    $('ver').textContent = 'YTlite ' + i.version; $('dir').textContent = state.dir;
+    if (i.mode === 'uninstall') { words($('h1u'), 'Remove YTlite?', ['YTlite?']); show('s-un'); return; }
+    if (i.mode === 'update') { state.uninstalling = false; begin('install'); call('install', { dir: state.dir, desktop: false }); return; }  // the app opened this to update itself: no questions
+    if (state.existing) { $('pre').textContent = 'Update'; words($('h1'), 'Update YTlite.', ['YTlite.']); $('lead').textContent = 'Your downloads, playlists and settings are kept exactly as they are.'; $('go').textContent = 'Update'; $('where').classList.add('lock'); $('optDesk').style.display = 'none'; $('chips').style.display = 'none'; $('fine').textContent = 'YTlite will be replaced where it is now.'; }
+    else words($('h1'), 'Welcome to YTlite.', ['YTlite.']);
+    show('s-welcome');
+  })();
+})();
+</script>
+</body>
+</html>

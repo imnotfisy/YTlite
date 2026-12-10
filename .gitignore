@@ -1,0 +1,6 @@
+﻿target/
+bin/
+installer/target/
+*.exe
+.claude/
+
