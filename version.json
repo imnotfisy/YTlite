@@ -1,4 +1,4 @@
-﻿{
+{
     "version":  "1.0.0",
     "downloadUrl":  "https://github.com/imnotfisy/YTlite/releases/download/v1.0.0/YTlite.Setup.1.0.0.exe",
     "notes":  "First release.\n\n- **Ad-free playback** through yt-dlp, with Google sign-in.\n- **Offline downloads** (up to 10), playlists, watch later, picture-in-picture.\n- **Chapters, transcripts, comments** and channel pages.\n- **Self-updating.** YTlite tells you when a new version is out."
