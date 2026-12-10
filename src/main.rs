@@ -1,4 +1,5 @@
-﻿// YTlite: a custom YouTube frontend. The UI lives in ../ui and is served to the
+#![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
+// YTlite: a custom YouTube frontend. The UI lives in ../ui and is served to the
 // webview through a custom protocol. yt-dlp provides search results, personalised
 // feeds and direct, ad-free stream URLs, so there are no ads to block.
 //
