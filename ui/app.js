@@ -191,7 +191,19 @@ function setNav(hash) {
   $$('.nav').forEach((n) => n.classList.toggle('on', n.dataset.h === hash));
 }
 
-const G = { key: '', q: '', next: 0, busy: false, done: false, kind: '' };
+const G = { key: '', q: '', next: 0, busy: false, done: false, kind: '', rec: false, ti: 0 };
+/* The account's "For you" feed ends after a while. When it does, carry on with videos from topics you watch, so the page never runs dry. */
+function nextTopic() {
+  if (!G.rec) return false;
+  if (!G.topics) {
+    const ch = [...new Set(hist.map((h) => h.channel).filter(Boolean))].slice(0, 8);
+    G.topics = [...ch, 'trending videos', 'popular today', 'new releases this week', 'best videos of the month', 'documentary', 'live performance', 'tutorial', 'podcast highlights'];
+  }
+  if (G.ti >= G.topics.length) { G.ti = 0; G.cycle = (G.cycle || 0) + 1; }
+  if (G.cycle > 2) return false;
+  G.q = G.topics[G.ti++]; G.next = 0;
+  return true;
+}
 const grid = $('#grid');
 
 async function loadMore(first) {
@@ -203,7 +215,7 @@ async function loadMore(first) {
     const r = typeof G.q === 'object' ? await call('feed', { kind: G.q.feed, start: G.next, count: 20 }) : await call('search', { q: G.q, start: G.next, count: 20, f: window.SF });
     if (key !== G.key) return;
     G.next = r.next;
-    if (!r.items.length) G.done = true;
+    if (!r.items.length && !nextTopic()) G.done = true;
     if (first) grid.innerHTML = '';
     const seen = new Set($$('.card', grid).map((c) => c.dataset.id));
     const items = r.items.filter((v) => !seen.has(v.id));
@@ -211,8 +223,10 @@ async function loadMore(first) {
     grid.insertAdjacentHTML('beforeend', items.map(cardHTML).join(''));
     $$('.card', grid).slice(base).forEach((c, i) => reveal(c, i));
     if (first && !items.length) showEmpty('Nothing found', 'Try a different search.');
+    requestAnimationFrame(() => { if (key === G.key && !G.done && $('#sentinel').getBoundingClientRect().top < innerHeight + 600) loadMore(false); }); // still room on screen: keep filling
   } catch (e) {
     if (key !== G.key) return;
+    if (!first && nextTopic()) { G.busy = false; return setTimeout(() => loadMore(false), 300); }
     G.done = true;
     if (first) { grid.innerHTML = ''; if (/Sign in/.test(e.message)) showEmpty('Sign in to see this', 'Your recommendations and subscriptions appear here once you sign in.', '<button class="btn on" data-act="signin">Sign in with Google</button>'); else showEmpty('Couldn\'t load videos', e.message); } else toast(e.message);
   } finally { if (key === G.key) G.busy = false; }
@@ -225,7 +239,7 @@ new IntersectionObserver((en) => { if (en[0].isIntersecting && G.kind !== 'histo
 
 function openGrid(kind, key, title, sub, q) {
   show('grid');
-  Object.assign(G, { key, kind, q, next: 0, busy: false, done: false });
+  Object.assign(G, { key, kind, q, next: 0, busy: false, done: false, rec: !!(q && q.feed === 'rec'), ti: 0, topics: null, cycle: 0 });
   $('#gridTitle').textContent = title;
   $('#gridSub').textContent = sub || '';
   $('#clearHist').hidden = kind !== 'history'; { const ga = $('#gridActions'); if (ga) ga.innerHTML = ''; }
