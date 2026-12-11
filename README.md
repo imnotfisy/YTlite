@@ -31,3 +31,14 @@ Requires Rust and the MSVC build tools. The setup in installer/target/release em
 
 ## License
 MIT
+
+## Android
+
+`android/` holds a native Android app (Kotlin, Jetpack Compose, Media3) with its own mobile UI in the same style as the desktop app.
+
+- Home, search with suggestions, 144p–4K playback, background audio, picture-in-picture, sleep timer, SponsorBlock
+- Queue, downloads (limited only by free space), local Following feed
+- Google sign-in: personalised Home, subscriptions, history, Watch later, Liked videos, playlists; Follow/Like/Watch later sync to your account
+- Install the APK from the latest `android-v*` release. It is signed with a debug key, so Android may ask you to allow installs from unknown sources.
+
+Build: `cd android && ./gradlew assembleRelease` (JDK 17 and the Android SDK; set `sdk.dir` in `android/local.properties`).

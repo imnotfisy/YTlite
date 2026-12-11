@@ -1,5 +1,7 @@
 {
   "version": "1.2.0",
   "downloadUrl": "https://github.com/imnotfisy/YTlite/releases/download/v1.2.0/YTlite.Setup.1.2.0.exe",
-  "notes": "- **Unlimited downloads.** The 10-video limit is gone. YTlite only stops when your disk is nearly full (it keeps 2 GB free).\n- Downloads page shows how much space you use and have left."
+  "notes": "- **Unlimited downloads.** The 10-video limit is gone. YTlite only stops when your disk is nearly full (it keeps 2 GB free).\n- Downloads page shows how much space you use and have left.",
+  "androidVersion": "1.0.0",
+  "androidUrl": "https://github.com/imnotfisy/YTlite/releases/download/android-v1.0.0/YTlite-Android-1.0.0.apk"
 }
