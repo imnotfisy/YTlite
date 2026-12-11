@@ -324,7 +324,7 @@ function setMode(m, from) {
 main.addEventListener('scroll', () => { if (S.mode === 'watch') layoutStage(); }, { passive: true });
 addEventListener('resize', () => layoutStage());
 new ResizeObserver(() => { if (S.mode === 'watch') layoutStage(); }).observe(ph);
-document.addEventListener('fullscreenchange', () => { if (!document.fullscreenElement) { stage.style.cssText = ''; layoutStage(); } renderCtl(); });
+document.addEventListener('fullscreenchange', () => { if (!document.fullscreenElement) { stage.style.cssText = ''; layoutStage(); } window.ipc && window.ipc.postMessage(JSON.stringify({ cmd: 'win', op: document.fullscreenElement ? 'fs-on' : 'fs-off' })); renderCtl(); });
 
 /* ---- player core */
 const master = v; // video element is the clock; audio follows it in split mode

@@ -1735,6 +1735,9 @@ fn main() -> wry::Result<()> {
                 }
                 "min" => window.set_minimized(true),
                 "max" => window.set_maximized(!window.is_maximized()),
+                // Video fullscreen: also take the whole window fullscreen, so the taskbar is covered.
+                "fs-on" => window.set_fullscreen(Some(tao::window::Fullscreen::Borderless(None))),
+                "fs-off" => window.set_fullscreen(None),
                 "close" => {
                     if tray.is_some() {
                         window.set_visible(false);
