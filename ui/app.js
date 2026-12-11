@@ -324,7 +324,19 @@ function setMode(m, from) {
 main.addEventListener('scroll', () => { if (S.mode === 'watch') layoutStage(); }, { passive: true });
 addEventListener('resize', () => layoutStage());
 new ResizeObserver(() => { if (S.mode === 'watch') layoutStage(); }).observe(ph);
-document.addEventListener('fullscreenchange', () => { if (!document.fullscreenElement) { stage.style.cssText = ''; layoutStage(); } window.ipc && window.ipc.postMessage(JSON.stringify({ cmd: 'win', op: document.fullscreenElement ? 'fs-on' : 'fs-off' })); renderCtl(); });
+/* Fullscreen can't animate the stage itself (the browser pins its size), so the inner frame is flown between the small rect and the full screen. */
+function fsAnim(entering) {
+  const fr = stage.querySelector('.frame'), r = S.rect;
+  if (!fr || !r || matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+  const vw = innerWidth, vh = innerHeight;
+  const small = `translate(${r.l}px, ${r.t}px) scale(${r.w / vw}, ${r.h / vh})`;
+  const big = `translate(${-r.l}px, ${-r.t}px) scale(${vw / r.w}, ${vh / r.h})`;
+  const rad = entering ? [`${(r.rad ?? 22) * (vw / r.w)}px`, '0px'] : ['0px', getComputedStyle(fr).borderRadius];
+  fr.getAnimations().forEach((x) => x.cancel());
+  fr.animate(entering ? [{ transform: small, borderRadius: rad[0] }, { transform: 'none', borderRadius: rad[1] }] : [{ transform: big, borderRadius: rad[0] }, { transform: 'none', borderRadius: rad[1] }],
+    { duration: entering ? 520 : 460, easing: 'cubic-bezier(.2,.95,.2,1)' });
+}
+document.addEventListener('fullscreenchange', () => { const entering = !!document.fullscreenElement; if (!entering) { stage.style.cssText = ''; layoutStage(); } fsAnim(entering); window.ipc && window.ipc.postMessage(JSON.stringify({ cmd: 'win', op: document.fullscreenElement ? 'fs-on' : 'fs-off' })); renderCtl(); });
 
 /* ---- player core */
 const master = v; // video element is the clock; audio follows it in split mode

@@ -1,7 +1,7 @@
 {
-  "version": "1.2.1",
-  "downloadUrl": "https://github.com/imnotfisy/YTlite/releases/download/v1.2.1/YTlite.Setup.1.2.1.exe",
-  "notes": "- **Fullscreen now covers the whole screen.** Fullscreening a video also takes the window fullscreen, so the taskbar is hidden. Esc or the button brings it back.",
+  "version": "1.2.2",
+  "downloadUrl": "https://github.com/imnotfisy/YTlite/releases/download/v1.2.2/YTlite.Setup.1.2.2.exe",
+  "notes": "- **Smooth fullscreen.** The player now grows to fill the screen and shrinks back to its place when you enter or leave fullscreen.",
   "androidVersion": "1.0.0",
   "androidUrl": "https://github.com/imnotfisy/YTlite/releases/download/android-v1.0.0/YTlite-Android-1.0.0.apk"
 }
