@@ -1,7 +1,7 @@
 {
-  "version": "1.2.2",
-  "downloadUrl": "https://github.com/imnotfisy/YTlite/releases/download/v1.2.2/YTlite.Setup.1.2.2.exe",
-  "notes": "- **Smooth fullscreen.** The player now grows to fill the screen and shrinks back to its place when you enter or leave fullscreen.",
+  "version": "26.12.1",
+  "downloadUrl": "https://github.com/imnotfisy/YTlite/releases/download/v26.12.1/YTlite.Setup.26.12.1.exe",
+  "notes": "- **YTlite News.** Read changelogs and planned features in the new sidebar tab.\r\n- **Settings refresh.** Search settings and navigate redesigned sections.\r\n- **Fullscreen details.** Titles and channels follow the player controls.\r\n- **Playback improvements.** Adaptive quality, preloading, recovery and diagnostics.\r\n- **Sign-in fixes.** Improved handling of age-restricted videos.",
   "androidVersion": "1.0.0",
   "androidUrl": "https://github.com/imnotfisy/YTlite/releases/download/android-v1.0.0/YTlite-Android-1.0.0.apk"
 }

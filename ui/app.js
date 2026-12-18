@@ -1,4 +1,4 @@
-﻿'use strict';
+'use strict';
 /* YTlite frontend. No frameworks, no CDNs: everything animates with CSS, WAAPI and canvas. */
 
 const $ = (s, r = document) => r.querySelector(s);
@@ -7,6 +7,7 @@ const root = document.documentElement;
 const clamp = (x, a, b) => Math.min(b, Math.max(a, x));
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const EASE = 'cubic-bezier(.2,.7,.2,1)';
+const motionDuration = (ms) => cfg.reduce || matchMedia('(prefers-reduced-motion: reduce)').matches ? 0 : ms;
 
 /* ---------------------------------------------------------------- icons */
 const ICONS = {
@@ -94,6 +95,8 @@ function call(cmd, args = {}) {
   });
 }
 function mockCall(cmd, a) {
+  if (cmd === 'take_import') return Promise.resolve(null);
+  if (cmd === 'setup_status') return Promise.resolve({ ytdlp: true, ffmpeg: true, welcome: true });
   const ids = ['dQw4w9WgXcQ', 'jfKfPfyJRdk', '9bZkp7q19f0', 'kJQP7kiw5Fk', 'JGwWNGJdvx8', 'fJ9rUzIMcZQ', 'RgKAFK5djSk', 'OPf0YbXqDm0', '60ItHLz5WEA', 'hT_nvWreIhg', 'CevxZvSJLk8', 'YQHsXMglC9A'];
   const wait = (ms, v) => new Promise((r, j) => setTimeout(() => (v instanceof Error ? j(v) : r(v)), ms));
   if (cmd === 'search') {
@@ -155,7 +158,7 @@ const skelHTML = () => `<div class="card skel"><div class="thumb"></div><div cla
 function reveal(el, i) {
   el.animate(
     [{ opacity: 0, transform: 'translateY(14px)' }, { opacity: 1, transform: 'none' }],
-    { duration: 420, delay: Math.min(i, 12) * 28, easing: EASE, fill: 'backwards' });
+    { duration: motionDuration(420), delay: motionDuration(Math.min(i, 12) * 28), easing: EASE, fill: 'backwards' });
 }
 
 document.addEventListener('load', (e) => { if (e.target.tagName === 'IMG') e.target.classList.add('ld'); }, true);
@@ -169,14 +172,20 @@ function show(name) {
   if (curView === next) return;
   const prev = curView;
   curView = next;
+  // Finish any earlier transition before starting another navigation.
+  for (const view of Object.values(views)) {
+    view.getAnimations().forEach((a) => a.cancel());
+    view.style.cssText = '';
+    if (view !== prev && view !== next) view.classList.remove('on');
+  }
   main.style.scrollBehavior = 'auto'; main.scrollTop = 0; main.style.scrollBehavior = '';
   if (prev) {
     prev.style.cssText = 'position:absolute;left:0;right:0;top:0;pointer-events:none';
-    prev.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 120, easing: 'ease-out' })
-      .finished.then(() => { if (curView !== prev) prev.classList.remove('on'); prev.style.cssText = ''; }).catch(() => {});
+    prev.animate([{ opacity: 1 }, { opacity: 0 }], { duration: motionDuration(120), easing: 'ease-out' })
+      .finished.then(() => { if (curView !== prev) { prev.classList.remove('on'); prev.style.cssText = ''; } }).catch(() => {});
   }
   next.classList.add('on');
-  next.animate([{ opacity: 0, transform: 'translateY(10px)' }, { opacity: 1, transform: 'none' }], { duration: 320, delay: prev ? 90 : 0, easing: EASE, fill: 'backwards' });
+  next.animate([{ opacity: 0, transform: 'translateY(10px)' }, { opacity: 1, transform: 'none' }], { duration: motionDuration(320), delay: motionDuration(prev ? 90 : 0), easing: EASE, fill: 'backwards' });
 }
 
 const CATS = {
@@ -260,7 +269,7 @@ async function route() {
   const [, kind, ...rest] = hash.split('/');
   const arg = decodeURIComponent(rest.join('/'));
   closeMenus();
-  if (!navigator.onLine && !['watch', 'downloads', 'history'].includes(kind)) { location.replace('#/downloads'); return; }
+  if (!navigator.onLine && !['watch', 'downloads', 'history', 'ytlite-news'].includes(kind)) { location.replace('#/downloads'); return; }
   if (kind === 'watch') { setNav(''); return routeWatch(arg); }
   leaveWatch();
   if (kind === 'downloads') { setNav(hash); return openDownloads(); }
@@ -308,7 +317,7 @@ function layoutStage(from) {
   if (prev) {
     S.anim?.cancel();
     const f = (q) => ({ left: q.l + 'px', top: q.t + 'px', width: q.w + 'px', height: q.h + 'px', borderRadius: (q.rad ?? 22) + 'px' });
-    S.anim = stage.animate([f(prev), f(r)], { duration: 720, easing: 'cubic-bezier(.2,.95,.2,1)' });
+    S.anim = stage.animate([f(prev), f(r)], { duration: motionDuration(720), easing: 'cubic-bezier(.2,.95,.2,1)' });
     S.anim.finished.then(() => (S.anim = null)).catch(() => {});
   }
 }
@@ -327,7 +336,7 @@ new ResizeObserver(() => { if (S.mode === 'watch') layoutStage(); }).observe(ph)
 /* Fullscreen can't animate the stage itself (the browser pins its size), so the inner frame is flown between the small rect and the full screen. */
 function fsAnim(entering) {
   const fr = stage.querySelector('.frame'), r = S.rect;
-  if (!fr || !r || matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+  if (!fr || !r || !motionDuration(1)) return;
   const vw = innerWidth, vh = innerHeight;
   const small = `translate(${r.l}px, ${r.t}px) scale(${r.w / vw}, ${r.h / vh})`;
   const big = `translate(${-r.l}px, ${-r.t}px) scale(${vw / r.w}, ${vh / r.h})`;
@@ -357,11 +366,14 @@ function pickQuality(list) {
 }
 function startMedia(info) {
   P.info = info;
+  PLAY_DIAG.mediaAt = performance.now();
+  $('#fsTitle').textContent = info.title || '';
+  $('#fsChannel').textContent = info.channel || '';
   P.split = !!(info.video.length && info.audio);
   v.muted = P.split ? true : P.muted;
   a.muted = P.muted; a.volume = v.volume = cfg.vol; v.playbackRate = a.playbackRate = P.rate;
   let src;
-  if (P.split) { const q = pickQuality(info.video); P.qh = q.h; src = q.url; a.src = info.audio; }
+  if (P.split) { const q = initialQuality(info); P.qh = q.h; src = q.url; a.src = info.audio; }
   else if (info.progressive) { P.qh = info.progressive.h; src = info.progressive.url; }
   else { const q = pickQuality(info.video); P.qh = q.h; src = q.url; }
   const resume = cfg.resume !== false && pos[info.id] > 8 && pos[info.id] < info.duration - 15 ? pos[info.id] : 0;
@@ -398,14 +410,17 @@ function setVol(x) {
 }
 function setMute(m) { P.muted = m; a.muted = m; v.muted = P.split ? true : m; renderCtl(); }
 function setRate(r) { P.rate = r; v.playbackRate = a.playbackRate = r; $('#cSpeed').textContent = (r === 1 ? '1' : r) + '×'; buildSpeedMenu(); }
-function setQuality(h) {
+function setQuality(h) { return changeStreamQuality(h, false); }
+function changeStreamQuality(h, automatic = false) {
   if (!P.split || h === P.qh) return;
   const f = P.info.video.find((x) => x.h === h); if (!f) return;
   const cur = v.currentTime, was = !v.paused;
   P.qh = h; stage.classList.add('busy'); a.pause();
   v.src = f.url;
   v.addEventListener('loadedmetadata', () => { v.currentTime = cur; a.currentTime = cur; if (was) play(); stage.classList.remove('busy'); }, { once: true });
-  cfg.quality = h; saveCfg(); buildQualityMenu(); toast(`Quality: ${h}p`);
+  if (automatic) { PLAY_DIAG.lastAdjust = performance.now(); }
+  else { cfg.quality = h; saveCfg(); }
+  buildQualityMenu(); toast(`Quality: ${h}p`);
 }
 
 /* media events */
@@ -424,7 +439,8 @@ v.addEventListener('error', async () => {
   if (!P.retried) { // stream URLs expire: fetch fresh ones once and resume
     P.retried = true; const t = v.currentTime, id = P.info.id, tok = P.tok;
     try {
-      const info = await call('info', { id });
+      VIDEO_CACHE.delete(id);
+      const info = await videoInfo(id);
       if (tok !== P.tok) return;
       const keep = { retried: true }; startMedia(info); Object.assign(P, keep);
       v.addEventListener('loadedmetadata', () => seek(t), { once: true });
@@ -433,7 +449,14 @@ v.addEventListener('error', async () => {
   }
   fail('Playback error', 'This stream could not be played.');
 });
-function fail(t, s) { stage.classList.remove('busy'); stage.classList.add('failed'); $('#perr').innerHTML = `<div><b>${esc(t)}</b>${esc(s)}</div>`; }
+function fail(t, s) {
+  stage.classList.remove('busy'); stage.classList.add('failed');
+  const err = $('#perr'); err.innerHTML = `<div><b>${esc(t)}</b>${esc(s)}<p><button class="btn" type="button">Try again</button></p></div>`;
+  err.querySelector('button').onclick = (e) => {
+    e.stopPropagation(); const id = P.id; if (!id) return;
+    VIDEO_CACHE.delete(id); resetPlayer(); P.id = null; routeWatch(id);
+  };
+}
 
 function addHistory() {
   const i = P.info; if (!i) return;
@@ -476,7 +499,7 @@ const mkMenu = (el, items, cur, fn) => {
 function buildSpeedMenu() { mkMenu($('#mSpeed'), [0.5, 0.75, 1, 1.25, 1.5, 1.75, 2].map((x) => [x, x === 1 ? 'Normal' : x + '×']), P.rate, (x) => setRate(+x)); }
 function buildQualityMenu() {
   const list = P.split ? [...P.info.video].reverse().map((q) => [q.h, q.h + 'p']) : [[P.qh, (P.qh || 'Auto') + 'p']];
-  mkMenu($('#mQual'), list, P.qh, (x) => setQuality(+x));
+  mkMenu($('#mQual'), list, P.qh, (x) => { PLAY_DIAG.manual = true; setQuality(+x); });
 }
 function closeMenus() { $$('.menu.open').forEach((m) => m.classList.remove('open')); }
 $('#cSpeed').addEventListener('click', (e) => { e.stopPropagation(); const m = $('#mSpeed'), o = m.classList.contains('open'); closeMenus(); m.classList.toggle('open', !o); });
@@ -570,7 +593,7 @@ async function loadSegments(id, tok) {
 }
 
 /* ---------------------------------------------------------------- watch page */
-function reveal_title(el, text) { el.textContent = text; el.animate([{ opacity: 0, transform: 'translateY(6px)' }, { opacity: 1, transform: 'none' }], { duration: 350, easing: EASE }); }
+function reveal_title(el, text) { el.textContent = text; el.animate([{ opacity: 0, transform: 'translateY(6px)' }, { opacity: 1, transform: 'none' }], { duration: motionDuration(350), easing: EASE }); }
 function relRow(v) {
   DATA[v.id] = DATA[v.id] || v;
   return `<a class="rrow card" href="#/watch/${v.id}" data-id="${v.id}" style="--ch:${hueOf(v.channel || v.id)}"><div class="thumb"><img alt="" src="${esc(v.thumb)}"><span class="dur">${v.live ? 'LIVE' : fmtT(v.duration)}</span></div>
@@ -593,7 +616,7 @@ async function routeWatch(id) {
   clearTimeout(unTimer); $('#upnext').classList.remove('show');
   if (same) { setMode('watch'); window.onWatch?.(id); return; } // back from the mini player: setMode animates mini -> watch
   if (P.id) resetPlayer();
-  P.id = id; const tok = P.tok; window.onWatch?.(id);
+  P.id = id; const tok = P.tok; resetDiagnostics(id); window.onWatch?.(id);
   const k = DATA[id];
   poster.src = (window.localThumb && localThumb(id)) || k?.thumb || `https://i.ytimg.com/vi/${id}/mqdefault.jpg`;
   $('.wmeta').classList.remove('in'); $('#wDesc').classList.remove('in', 'open');
@@ -604,9 +627,9 @@ async function routeWatch(id) {
   document.title = (k?.title || 'Watching') + ' · YTlite';
   stage.classList.remove('started', 'playing', 'paused', 'failed'); stage.classList.add('busy');
   setMode('watch', flip || null);
-  if (!flip) requestAnimationFrame(() => { layoutStage(); stage.animate([{ opacity: 0, transform: 'scale(.94) translateY(30px)' }, { opacity: 1, transform: 'none' }], { duration: 700, easing: EASE }); });
+  if (!flip) requestAnimationFrame(() => { layoutStage(); stage.animate([{ opacity: 0, transform: 'scale(.94) translateY(30px)' }, { opacity: 1, transform: 'none' }], { duration: motionDuration(700), easing: EASE }); });
   try {
-    const info = (window.localInfo && localInfo(id)) || await call('info', { id });
+    const info = (window.localInfo && localInfo(id)) || await videoInfo(id);
     if (tok !== P.tok) return;
     fillInfo(info);
     startMedia(info);

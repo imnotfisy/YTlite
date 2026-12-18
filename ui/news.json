@@ -1,0 +1,16 @@
+{
+  "releases": [
+    {"version":"26.12.1","title":"News, settings and playback refresh","changes":["Added YTlite News with release notes and a roadmap.","Redesigned Settings with searchable sections.","Fullscreen video details now follow the player controls.","Added adaptive playback, hover preloading, recovery and playback diagnostics.","Improved handling of age-restricted videos for signed-in users."]},
+    {"version":"1.2.2","title":"Smooth fullscreen","changes":["Animated transitions when entering and leaving fullscreen."]},
+    {"version":"1.2.1","title":"Fullscreen window fix","changes":["Video fullscreen covers the Windows taskbar."]},
+    {"version":"1.2.0","title":"More room for downloads","changes":["Removed the download count limit. Available disk space determines capacity."]},
+    {"version":"1.1.1","title":"Continuous discovery","changes":["Extended the For you feed when recommendations run out."]},
+    {"version":"1.1.0","title":"Playback and library updates","changes":["Added audio-only playback, sleep timer, A–B loop and 4K quality options.","Added Following, a play queue, search filters and suggestions.","Added audio downloads, storage controls, tray options and library backup."]},
+    {"version":"1.0.1","title":"Windows fixes","changes":["Hid the console window on launch and improved uninstall reliability."]},
+    {"version":"1.0.0","title":"First desktop release","changes":["Introduced the custom desktop player, sign-in, offline downloads and animated installer."]}
+  ],
+  "planned": [
+    {"title":"Playback reliability","description":"Continue tuning startup, buffering recovery and adaptive quality using playback diagnostics."},
+    {"title":"Settings refinement","description":"Improve settings discovery and simplify frequently used controls."}
+  ]
+}

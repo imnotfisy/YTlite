@@ -61,6 +61,9 @@ const ASSETS: &[(&str, &str, &str)] = &[
     ("/features.js", "text/javascript; charset=utf-8", include_str!("../ui/features.js")),
     ("/extras.js", "text/javascript; charset=utf-8", include_str!("../ui/extras.js")),
     ("/more.js", "text/javascript; charset=utf-8", include_str!("../ui/more.js")),
+    ("/polish.js", "text/javascript; charset=utf-8", include_str!("../ui/polish.js")),
+    ("/news.json", "application/json; charset=utf-8", include_str!("../ui/news.json")),
+    ("/reliability.js", "text/javascript; charset=utf-8", include_str!("../ui/reliability.js")),
 ];
 
 const SIGNIN_URL: &str = "https://accounts.google.com/ServiceLogin?service=youtube&hl=en&continue=https%3A%2F%2Fwww.youtube.com%2Fsignin%3Faction_handle_signin%3Dtrue%26next%3D%252F";
@@ -303,11 +306,85 @@ fn signed_in() -> bool {
     paths().cookies.is_file() && paths().account.is_file()
 }
 
+/// A JavaScript runtime (Deno, Node or Bun) that yt-dlp can use to solve YouTube's player challenges.
+/// Age-restricted videos and signed-in sessions can't be unlocked without one.
+fn js_runtime() -> Option<String> {
+    for n in ["deno", "node", "bun"] {
+        let p = tool_path(n);
+        if p.is_file() {
+            return Some(format!("{n}:{}", p.display()));
+        }
+        if let Some(path) = std::env::var_os("PATH") {
+            for d in std::env::split_paths(&path) {
+                let f = d.join(exe_name(n));
+                if f.is_file() {
+                    return Some(format!("{n}:{}", f.display()));
+                }
+            }
+        }
+    }
+    None
+}
+
+/// Keep one row per (host, name, path) in a Netscape cookie file: the domain-wide row wins, then the latest expiry.
+/// The web view can hand back a stale host-only copy next to the real one, and yt-dlp then fails on every video.
+fn tidy_cookies(text: &str) -> String {
+    let mut best: HashMap<(String, String, String), (bool, i64, String)> = HashMap::new();
+    let mut order: Vec<(String, String, String)> = Vec::new();
+    for line in text.lines() {
+        let raw = line.strip_prefix("#HttpOnly_").unwrap_or(line);
+        if raw.is_empty() || raw.starts_with('#') {
+            continue;
+        }
+        let f: Vec<&str> = raw.split('\t').collect();
+        if f.len() != 7 {
+            continue;
+        }
+        let key = (f[0].trim_start_matches('.').to_string(), f[5].to_string(), f[2].to_string());
+        let rank = (f[0].starts_with('.'), f[4].parse::<i64>().unwrap_or(0));
+        match best.get(&key) {
+            Some((d, e, _)) if (*d, *e) >= rank => {}
+            Some(_) => {
+                best.insert(key, (rank.0, rank.1, line.to_string()));
+            }
+            None => {
+                order.push(key.clone());
+                best.insert(key, (rank.0, rank.1, line.to_string()));
+            }
+        }
+    }
+    let mut out = String::from("# Netscape HTTP Cookie File\n");
+    for k in order {
+        out.push_str(&best[&k].2);
+        out.push('\n');
+    }
+    out
+}
+
+fn clean_cookie_file() {
+    if let Ok(t) = fs::read_to_string(&paths().cookies) {
+        let n = tidy_cookies(&t);
+        if n != t {
+            let _ = fs::write(&paths().cookies, n);
+        }
+    }
+}
+
 fn run_ytdlp(args: &[String], cookies: bool) -> Result<Value, String> {
+    run_ytdlp_opt(args, cookies, false)
+}
+
+fn run_ytdlp_opt(args: &[String], cookies: bool, js: bool) -> Result<Value, String> {
     let mut cmd = Command::new(tool_path("yt-dlp"));
     cmd.args(["-J", "--no-warnings", "--socket-timeout", "15"]);
     if cookies && signed_in() {
+        clean_cookie_file();
         cmd.arg("--cookies").arg(&paths().cookies);
+    }
+    if js {
+        if let Some(r) = js_runtime() {
+            cmd.args(["--js-runtimes", &r]);
+        }
     }
     cmd.args(args);
     no_window(&mut cmd);
@@ -320,6 +397,28 @@ fn run_ytdlp(args: &[String], cookies: bool) -> Result<Value, String> {
         return Err(line.trim().to_string());
     }
     serde_json::from_slice(&out.stdout).map_err(|e| format!("Bad yt-dlp output: {e}"))
+}
+
+/// Anonymous first; if YouTube gates the video (age check, sign-in, missing formats) retry with the account and a JS runtime.
+fn run_gated(args: &[String]) -> Result<Value, String> {
+    let e = match run_ytdlp(args, false) {
+        Ok(j) => return Ok(j),
+        Err(e) => e,
+    };
+    if !(e.contains("Sign in") || e.contains("format is not available")) {
+        return Err(e);
+    }
+    let signed = signed_in();
+    if !signed && e.contains("confirm your age") {
+        return Err("This video is age-restricted. Sign in to YTlite (account button, top right) to watch it.".into());
+    }
+    run_ytdlp_opt(args, signed, true).map_err(|e2| {
+        if js_runtime().is_none() && (e2.contains("format is not available") || e2.contains("Sign in")) {
+            "This video needs a JavaScript runtime to unlock. Install Node.js (nodejs.org) or Deno, then restart YTlite.".to_string()
+        } else {
+            e2
+        }
+    })
 }
 
 fn valid_id(id: &str) -> bool {
@@ -488,11 +587,7 @@ fn info(id: &str) -> Result<Value, String> {
     }
     let url = format!("https://www.youtube.com/watch?v={id}");
     // Anonymous first; only fall back to the account for age/sign-in gated videos.
-    let j = match run_ytdlp(&["--no-playlist".into(), url.clone()], false) {
-        Ok(j) => j,
-        Err(e) if signed_in() && (e.contains("Sign in") || e.contains("age")) => run_ytdlp(&["--no-playlist".into(), url], true)?,
-        Err(e) => return Err(e),
-    };
+    let j = run_gated(&["--no-playlist".into(), url])?;
     if j.get("is_live").and_then(Value::as_bool).unwrap_or(false) {
         return Err("Live streams aren't supported yet".into());
     }
@@ -734,17 +829,14 @@ fn comments(id: &str, sort: &str) -> Result<Value, String> {
         return Err("Invalid video id".into());
     }
     let sort = if sort == "new" { "new" } else { "top" };
-    let j = run_ytdlp(
-        &[
-            "--no-playlist".into(),
-            "--skip-download".into(),
-            "--write-comments".into(),
-            "--extractor-args".into(),
-            format!("youtube:max_comments=40,40,0,0;comment_sort={sort}"),
-            format!("https://www.youtube.com/watch?v={id}"),
-        ],
-        false,
-    )?;
+    let j = run_gated(&[
+        "--no-playlist".into(),
+        "--skip-download".into(),
+        "--write-comments".into(),
+        "--extractor-args".into(),
+        format!("youtube:max_comments=40,40,0,0;comment_sort={sort}"),
+        format!("https://www.youtube.com/watch?v={id}"),
+    ])?;
     let list: Vec<Value> = j
         .get("comments")
         .and_then(Value::as_array)
@@ -1261,7 +1353,7 @@ fn harvest_cookies(wv: &wry::WebView) -> bool {
         ));
     }
     if auth {
-        let _ = fs::write(&paths().cookies, out);
+        let _ = fs::write(&paths().cookies, tidy_cookies(&out));
     }
     auth
 }

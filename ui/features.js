@@ -1,4 +1,4 @@
-﻿'use strict';
+'use strict';
 /* Account, settings modal, downloads and offline mode. Loaded after app.js and shares its globals. */
 
 for (const [k, d] of Object.entries({ theme: 'system', dlq: 720, speed: 1, resume: true, accent: '#ff3e55', density: 'comfortable', autorefresh: false, autochk: true })) if (cfg[k] === undefined) cfg[k] = d;
@@ -155,7 +155,7 @@ function openSettings(tab) {
 function renderPane(animate) {
   const b = $('#mBody'); if (!b) return;
   b.innerHTML = PANES[curTab]();
-  if (animate) b.animate([{ opacity: 0, transform: 'translateY(6px)' }, { opacity: 1, transform: 'none' }], { duration: 220, easing: EASE });
+  if (animate) b.animate([{ opacity: 0, transform: 'translateY(6px)' }, { opacity: 1, transform: 'none' }], { duration: motionDuration(220), easing: EASE });
   if (curTab === 'about' && !ABOUT) call('about').then((a) => { ABOUT = a; if (curTab === 'about') renderPane(false); }).catch(() => {});
   if (curTab === 'downloads') refreshDl().catch(() => {});
 }
@@ -446,7 +446,7 @@ window.__ev = (e) => {
 function updateOnline() {
   document.body.classList.toggle('offline', !navigator.onLine);
   $('#offline').hidden = navigator.onLine;
-  if (!navigator.onLine && !['watch', 'downloads', 'history'].includes((location.hash || '').split('/')[1])) location.replace('#/downloads');
+  if (!navigator.onLine && !['watch', 'downloads', 'history', 'ytlite-news'].includes((location.hash || '').split('/')[1])) location.replace('#/downloads');
 }
 addEventListener('offline', updateOnline);
 addEventListener('online', () => { updateOnline(); toast('Back online'); });

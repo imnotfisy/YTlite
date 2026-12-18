@@ -1,4 +1,4 @@
-﻿# YTlite
+# YTlite
 
 A private, ad-free YouTube desktop client for Windows, written in Rust (wry + WebView2) with a fully custom interface. Not affiliated with YouTube or Google.
 
@@ -17,8 +17,8 @@ A private, ad-free YouTube desktop client for Windows, written in Rust (wry + We
 Download **YTlite.Setup.x.y.z.exe** from the [latest release](https://github.com/imnotfisy/YTlite/releases/latest) and run it. The first launch downloads yt-dlp and ffmpeg for you.
 
 ## Updates
-YTlite reads [ersion.json](version.json) from this repository on start-up. When a newer version is listed it shows the release notes and, on request, downloads and runs the new installer.
-To publish an update: bump the version in Cargo.toml and installer/Cargo.toml, build, upload the setup as a release asset, then edit ersion.json.
+YTlite reads [version.json](version.json) from this repository on start-up. When a newer version is listed it shows the release notes and, on request, downloads and runs the new installer.
+To publish an update: bump the version in Cargo.toml and installer/Cargo.toml, build, upload the setup as a release asset, then edit version.json.
 
 ## Build
 `

@@ -1,4 +1,4 @@
-﻿<!DOCTYPE html>
+<!DOCTYPE html>
 <html lang="en">
 <head>
 <meta charset="utf-8">
@@ -52,6 +52,9 @@
 </nav>
 
 <main id="main">
+  <section id="view-news" class="view">
+    <div id="newsBody" class="news-page"></div>
+  </section>
   <section id="view-grid" class="view">
     <div class="head"><h1 id="gridTitle"></h1><p id="gridSub"></p><button id="clearHist" class="btn" hidden>Clear history</button><div id="gridActions" class="head-actions"></div></div>
     <div id="grid" class="grid"></div>
@@ -107,6 +110,10 @@
     <video id="v" playsinline preload="auto"></video>
     <audio id="a" preload="auto"></audio>
     <img id="poster" class="poster" alt="">
+    <div class="fs-info" aria-hidden="true">
+      <div id="fsTitle"></div>
+      <div id="fsChannel"></div>
+    </div>
     <div class="spin"><i></i></div>
     <div class="burst"></div>
     <div class="ripple l"><span>«  10s</span></div>
@@ -170,5 +177,7 @@
 <script src="features.js"></script>
 <script src="extras.js"></script>
 <script src="more.js"></script>
+<script src="reliability.js"></script>
+<script src="polish.js"></script>
 </body>
 </html>
